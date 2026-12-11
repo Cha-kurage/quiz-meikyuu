@@ -2,7 +2,7 @@
 //
 // ブラウザは、ページを開いてから一度もクリック・タップしていないうちは音を鳴らさない (自動再生の制限)。
 // そのため、ページを開いた直後の1問目の出題音は鳴らないことがある (鳴らせなかった音は黙って捨てる)。
-// BGM は、使ってよいかの確認待ちのため、まだ入れていない。
+// BGM は魔王魂の曲 (下の「BGM」)。
 
 const SOUND_DIR = "assets/sounds/";
 const SOUND_FILES = {
@@ -157,6 +157,40 @@ document.addEventListener("pointerdown", () => {
   setTimeout(blowWind, WIND_INTERVAL_MS / 2);
   setInterval(blowWind, WIND_INTERVAL_MS);
 }, { once: true });
+
+// ---- BGM: 魔王魂のダンジョンの曲 (assets/CREDITS.md) を繰り返し流す ----
+// 16問目は音量を 100 にしないと解けないので、BGM はかなり小さめにして、音量 80 から上は大きさを変えない (2026-12-11 ユーザー指示)。
+// 音量 0 → 無音、0〜80 → 音量に比例して大きくなる、80〜100 → BGM_MAX のまま
+const BGM_FILE = "maou_game_dangeon02.mp3";
+const BGM_MAX = 0.08;       // BGM のいちばん大きいとき (音源そのままを 1 とした割合)。BGM の大きさを変えるならここ
+const BGM_MAX_VOLUME = 0.8; // この音量 (80) で BGM は上限になる
+
+const bgm = new Audio(SOUND_DIR + BGM_FILE);
+bgm.loop = true;
+bgm.preload = "auto";
+let bgmGain = null; // 大きさは Web Audio で変える (iPhone は audio.volume を変えられず、元の大きさで鳴ってしまうため)
+
+const bgmLevel = () => BGM_MAX * Math.min(masterVolume, BGM_MAX_VOLUME) / BGM_MAX_VOLUME;
+
+function updateBgmVolume() { // menu.js が音量を変えるたびに呼ぶ
+  if (bgmGain) bgmGain.gain.value = bgmLevel();
+  else bgm.volume = bgmLevel();
+}
+
+function startBgm() {
+  const ctx = gateCtx(); // 止まっていたら再開する
+  // index.html を直接開いたとき (file://) は Web Audio を通すと無音になるので、通さない
+  if (ctx && !bgmGain && location.protocol !== "file:") {
+    bgmGain = ctx.createGain();
+    ctx.createMediaElementSource(bgm).connect(bgmGain).connect(ctx.destination);
+    bgm.volume = 1;
+  }
+  updateBgmVolume();
+  if (bgm.paused) bgm.play().catch(() => {});
+}
+
+// 最初の操作 (ふつうは「門を開ける」) で流し始める。スマホは指を離したときでないと鳴らせないので、いくつかの操作で試す
+["pointerdown", "pointerup", "click", "keydown"].forEach((type) => document.addEventListener(type, startBgm, true));
 
 // ---- ボタンの音 ----
 document.getElementById("menu-btn").addEventListener("click", () => playSound("click"));

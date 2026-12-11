@@ -37,6 +37,7 @@
   function applyVolume(v, { save = true } = {}) {
     volume = Math.round(Math.min(100, Math.max(0, v)));
     masterVolume = volume / 100; // sound.js
+    updateBgmVolume(); // sound.js (BGM は 80 で上限)
     const frac = volume / 100;
     knob.style.left = `${(KNOB_MIN + (KNOB_MAX - KNOB_MIN) * frac) * 100}%`;
     knob.setAttribute("aria-valuenow", String(volume));
