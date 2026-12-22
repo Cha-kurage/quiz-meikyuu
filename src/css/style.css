@@ -185,6 +185,26 @@ body {
 #buzzer-btn.demo-pause .icon-play { display: none; }
 #buzzer-btn.is-playing .icon-pause,
 #buzzer-btn.demo-pause .icon-pause { display: block; } /* demo-pause: チュートリアルで一時停止の見た目を見せる */
+/* 正解済みの問題: 「▶ もう一度聞く」の横長のボタン (中央の位置は丸いボタンと同じ) */
+#buzzer-btn .replay-label { display: none; }
+#buzzer-btn.replay {
+  left: 128px;
+  width: 344px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 52px;
+}
+#buzzer-btn.replay .icon-play { flex: none; width: 72px; height: 72px; margin: 0 -6px 0 -26px; } /* 三角のまわりの余白を詰める */
+#buzzer-btn.replay .replay-label {
+  display: block;
+  font-family: inherit;
+  font-size: 40px;
+  line-height: 1;
+  color: #2b2622;
+  white-space: nowrap;
+  pointer-events: none;
+}
 /* 「ボタンを押して出題」の吹き出し (早押しボタンの真上。しっぽがボタンを指す) */
 #buzzer-hint {
   position: absolute;
@@ -249,6 +269,19 @@ body {
 .part.bg { z-index: -1; }
 /* 画面の飾り (木・風・松明) は、答えに使う問題でだけ動かせる (drag.js が、ほかの問題では fixed-here を付ける) */
 .part.decor.fixed-here { cursor: default; }
+/* 風のパーツ (wind.js): 風の音に合わせて右から左へ流れてくる。吹いていない間は画面に無い */
+.part.wind-away { display: none; }
+.part.wind-flying {
+  z-index: 400; /* 石板・パーツより手前。⭕ (500)・メニューより後ろ */
+  transform: translate(-50%, -50%) rotate(calc(var(--rot) + var(--wob, 0deg))) scale(var(--scale));
+}
+/* 流れている間は、動いていても掴みやすいように、当たり判定を一回り大きくする (絵の大きさはそのまま。2026-12-22 ユーザー指示) */
+.part.wind-flying:not(.dragging) { box-sizing: content-box; padding: 30px; }
+.part.wind-rejoin { animation: wind-rejoin .3s ease-out; }
+@keyframes wind-rejoin { from { opacity: 0; } }
+/* 掴めない問題・チュートリアル中は、流れている風が、下のパーツを押すじゃまをしないようにする */
+.part.wind-flying.fixed-here,
+#stage.tutorial .part.wind-flying { pointer-events: none; }
 /* 解答済みの問題で凍結したパーツ: 動かせない・回転できない。使用済みで他の問題には出ない */
 .part.frozen { pointer-events: none; cursor: default; }
 .part.is-hidden { display: none; }

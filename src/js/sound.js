@@ -17,7 +17,7 @@ const SOUND_FILES = {
   click: "decision31.mp3",     // 決定ボタンを押す31 (戻る/進む/メニューなどのボタン)
   buzzer: "quiz-button2.mp3",  // クイズ早押しボタン2 (再生/一時停止ボタン)
   bell: "tirin1.mp3",          // チリン (音量を変えたとき / 音量の画面のベルを押したとき)
-  wind: "wind1.mp3",           // 風が吹く1 (約105秒。定期的に一部分だけ流す)
+  wind: "wind_gust.mp3",       // 風が吹く1 の「ビュー」1回ぶん (元の 76〜81秒を切り出したもの)
 };
 const BGM_FILE = "maou_game_dangeon02.mp3"; // 魔王魂のダンジョンの曲
 
@@ -25,7 +25,7 @@ const BGM_FILE = "maou_game_dangeon02.mp3"; // 魔王魂のダンジョンの曲
 // 素材を差し替えたら、ここも測り直す。gate は下の buildGateSound で作る門の音
 const LOUDNESS = {
   question: -12.7, correct: -13.0, incorrect: -20.8, click: -22.0, buzzer: -15.4, bell: -16.4,
-  wind: -24.0, bgm: -14.6, gate: -10.2,
+  wind: -20.0, bgm: -14.6, gate: -10.2,
 };
 const TARGET_LOUDNESS = -18; // 全部の音を、音量 100 のときこの大きさにそろえる
 const soundGain = (name) => 10 ** ((TARGET_LOUDNESS - LOUDNESS[name]) / 20);
@@ -36,9 +36,10 @@ const bgmVolume = () => Math.min(masterVolume, BGM_MAX_VOLUME);
 
 const QUESTION_ECHO_MS = 160; // 出題音の「2重」: 1回目からこれだけ遅らせて、もう1回重ねて鳴らす
 
-const WIND_INTERVAL_MS = 25000; // 風が吹く間隔
-const WIND_PLAY_MS = 6000;      // 1回に吹く長さ
-const WIND_FADE_MS = 1500;      // 吹き始め・吹き終わりのフェード
+const WIND_INTERVAL_MS = 18000; // 風が吹く間隔 (2026-12-22 ユーザー指示。それまでは 25秒)
+const WIND_PLAY_MS = 5000;      // 1回に吹く長さ (切り出した「ビュー」1回ぶん)。風のパーツもこの時間で流れる
+const WIND_FADE_IN_MS = 300;    // 吹き始めのフェード
+const WIND_FADE_OUT_MS = 800;   // 吹き終わりのフェード
 
 // ---- Web Audio の準備 ----
 const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -55,7 +56,7 @@ if (audioCtx) {
   bgmBus.connect(audioCtx.destination);
 }
 
-// 長い音 (BGM と風) は、少しずつ読みながら鳴らす
+// 長い音 (BGM) は、少しずつ読みながら鳴らす
 function longSound(file, name, bus) {
   const audio = new Audio(SOUND_DIR + file);
   audio.preload = "auto";
@@ -72,7 +73,6 @@ function longSound(file, name, bus) {
 const soundBuffers = {};  // 名前 → AudioBuffer
 const soundElements = {}; // file:// 用
 Object.entries(SOUND_FILES).forEach(([name, file]) => {
-  if (name === "wind") return;
   if (!canLoadSounds) {
     soundElements[name] = new Audio(SOUND_DIR + file);
     soundElements[name].preload = "auto";
@@ -172,41 +172,50 @@ function playGateSound(seconds = 4.5) { // seconds: 揺れ始めから開きき�
   buildGateSound(audioCtx, level, seconds);
 }
 
-// ---- 風: 定期的に吹く。長い音源の中から、毎回ちがう場所を少しだけ流す ----
+// ---- 風: 定期的に吹く。「ビュー」1回ぶんを鳴らし、同じ時間で風のパーツを流す (wind.js) ----
+// 元の音源は約105秒の風で、「ビュー」が数秒おきに何度も来る。以前は毎回ちがう場所を6秒流していて、
+// 1回の風で「ビュー」が2回聞こえることがあった (2026-12-22 ユーザー指摘) ので、1回ぶんだけを切り出して使う。
 // 風 (飾りの風のパーツ) を答えに使った後 (4問目 湘南乃風に正解した後) は、もう吹かない (2026-11-20 ユーザー指示)
 const windUsed = () => consumedBy["decor_wind"] !== undefined; // answers.js
-const wind = longSound(SOUND_FILES.wind, "wind", sfxBus);
-let windGust = null; // 風が吹いている間のタイマー
+let windGust = null; // 風が吹いている間だけ { stop: 音を止める, timer }
 
-function setWindFade(x) { // 0〜1
-  if (wind.level) wind.level.gain.value = soundGain("wind") * x;
-  else wind.audio.volume = Math.min(1, masterVolume * soundGain("wind") * x);
+function startWindSound() { // 鳴らして、止める関数を返す
+  if (!canLoadSounds) { // file:// (フェードなし)
+    const a = soundElements.wind.cloneNode();
+    a.volume = Math.min(1, masterVolume * soundGain("wind"));
+    a.play().catch(() => {});
+    return () => a.pause();
+  }
+  const buffer = soundBuffers.wind;
+  if (!buffer) return () => {};
+  const src = audioCtx.createBufferSource();
+  src.buffer = buffer;
+  const level = audioCtx.createGain();
+  const t = audioCtx.currentTime;
+  const end = t + buffer.duration;
+  level.gain.setValueAtTime(0, t);
+  level.gain.linearRampToValueAtTime(soundGain("wind"), t + WIND_FADE_IN_MS / 1000);
+  level.gain.setValueAtTime(soundGain("wind"), end - WIND_FADE_OUT_MS / 1000);
+  level.gain.linearRampToValueAtTime(0, end);
+  src.connect(level).connect(sfxBus);
+  src.start(t);
+  return () => src.stop();
 }
 
 function stopWind() {
   if (windGust === null) return;
-  clearInterval(windGust);
+  clearTimeout(windGust.timer);
+  windGust.stop();
   windGust = null;
-  wind.audio.pause();
+  document.dispatchEvent(new CustomEvent("wind:stop")); // wind.js (流れている風のパーツを消す)
 }
 
 function blowWind() {
   if (windUsed()) return;
   stopWind(); // 前の風が残っていたら止める
-  const a = wind.audio;
-  const seek = () => { a.currentTime = Math.random() * Math.max(0, a.duration - WIND_PLAY_MS / 1000); };
-  if (a.readyState >= 1) seek(); else a.addEventListener("loadedmetadata", seek, { once: true });
-  setWindFade(0);
-  a.muted = false;
-  a.play().catch(() => {});
-
-  // 音量の上げ下げはタイマーで行う (requestAnimationFrame だと、タブが裏にある間止まって鳴りっぱなしになる)
-  const t0 = performance.now();
-  windGust = setInterval(() => {
-    const t = performance.now() - t0;
-    if (t >= WIND_PLAY_MS) { stopWind(); return; }
-    setWindFade(Math.max(0, Math.min(1, t / WIND_FADE_MS, (WIND_PLAY_MS - t) / WIND_FADE_MS)));
-  }, 50);
+  windGust = { stop: startWindSound(), timer: setTimeout(stopWind, WIND_PLAY_MS) };
+  // 風の音に合わせて、風のパーツを流す (wind.js)。音が鳴らせない端末・音量 0 でも流れる
+  document.dispatchEvent(new CustomEvent("wind:blow", { detail: { duration: WIND_PLAY_MS } }));
 }
 
 // 風を使って正解したら、吹いている途中の風も止める
@@ -214,8 +223,10 @@ document.addEventListener("question:solved", () => { if (windUsed()) stopWind();
 
 // 最初にクリック・タップされてから吹き始める (それまでは自動再生の制限で鳴らせない)
 document.addEventListener("pointerdown", () => {
-  setTimeout(blowWind, WIND_INTERVAL_MS / 2);
-  setInterval(blowWind, WIND_INTERVAL_MS);
+  setTimeout(() => { // 1回目は間隔の半分で。そこから数えて、毎回同じ間隔にする
+    blowWind();
+    setInterval(blowWind, WIND_INTERVAL_MS);
+  }, WIND_INTERVAL_MS / 2);
 }, { once: true });
 
 // ---- BGM: 繰り返し流す ----
@@ -235,19 +246,9 @@ updateVolume();
 // ---- 最初の操作で、音を使えるようにする ----
 // 最初の操作 (ふつうは「門を開ける」) で BGM を流し始める。スマホは指を離したときでないと鳴らせないので、いくつかの操作で試す。
 // 電話などで止まった後も、次の操作で再開する
-let windUnlocked = false;
 function unlockAudio() {
   if (audioCtx && audioCtx.state !== "running") audioCtx.resume().catch(() => {});
   if (bgm.audio.paused) bgm.audio.play().catch(() => {});
-  // iPhone は、指で触ったときに一度でも鳴らした音しか、あとからタイマーで鳴らせないので、風も一度だけ音を消して鳴らしておく
-  if (!windUnlocked && windGust === null) {
-    wind.audio.muted = true;
-    wind.audio.play().then(() => {
-      windUnlocked = true;
-      if (windGust === null) wind.audio.pause();
-      wind.audio.muted = false;
-    }).catch(() => {});
-  }
 }
 ["pointerdown", "pointerup", "click", "keydown"].forEach((type) => document.addEventListener(type, unlockAudio, true));
 

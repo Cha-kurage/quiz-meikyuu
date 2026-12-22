@@ -146,6 +146,8 @@
       el.dataset.homeY = y;
       if (el.dataset.bigSize) el.dataset.bigSize = el.offsetHeight; // 戻るときも、今の大きさのまま
       delete el.dataset.fresh;
+    } else if (el.dataset.file === "decor_wind" && window.releaseWind) {
+      window.releaseWind(); // 風は元の位置が無いので、吹いている風の流れに戻る (wind.js)
     } else {
       el.classList.add("returning");
       setCenter(el, Number(el.dataset.homeX), Number(el.dataset.homeY));

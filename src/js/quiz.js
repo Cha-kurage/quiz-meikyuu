@@ -171,8 +171,12 @@ function setWaitingForBuzzer(read, label = "ボタンを押して出題") {
 // 答えまで読み終えても、タイマーが動いている間は ⏸ (押すとタイマーが止まる)
 function refreshBuzzerIcon() {
   const playing = !!currentRun && !!currentRun.playing && !pendingRead && !paused;
+  // 正解済みの問題 (1〜15問目) で、押すと問題文を最初からもう一度読むときは「▶ もう一度聞く」(2026-12-22 ユーザー指示)
+  const replay = !!pendingRead && currentQuestionIndex >= 0 && currentQuestionIndex <= LAST_QUESTION_INDEX
+    && isQuestionSolved(currentQuestionIndex);
   buzzerBtn.classList.toggle("is-playing", playing);
-  buzzerBtn.setAttribute("aria-label", playing ? "問題を一時停止" : "問題を再生");
+  buzzerBtn.classList.toggle("replay", replay);
+  buzzerBtn.setAttribute("aria-label", playing ? "問題を一時停止" : replay ? "もう一度聞く" : "問題を再生");
 }
 
 // 答えのふりがなを「（こぶし）」の形にする。ふりがなの無い答え (かな・数字・英字) は空
