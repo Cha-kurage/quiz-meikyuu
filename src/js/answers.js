@@ -43,11 +43,13 @@ const ANSWER_CHECKS = {
     required: ["illust_tanuki"],
     rules: [],
   },
-  1: { // Q2 きのこ: x が き < の < こ の順になっていれば良い (y は自由)
-    required: ["hira_ki", "hira_no", "hira_ko"],
+  1: { // Q2 きのこ: x が き < の < こ の順になっていれば良い (y は自由)。
+    // 「の」は、90度左に回した「９」(石板に置いてある向きのまま。2026-12-16 ユーザー指示)
+    required: ["hira_ki", "digit_9", "hira_ko"],
     rules: [
-      { type: "ltX", a: "hira_ki", b: "hira_no" },
-      { type: "ltX", a: "hira_no", b: "hira_ko" },
+      { type: "ltX", a: "hira_ki", b: "digit_9" },
+      { type: "ltX", a: "digit_9", b: "hira_ko" },
+      { type: "rot", a: "digit_9", value: 270 },
     ],
   },
   2: { // Q3 小節: 小が竹・即より左にあり、竹が即の上にある (「竹」の下に「即」で「節」)
@@ -90,18 +92,19 @@ const ANSWER_CHECKS = {
     ],
   },
   7: { // Q8 ９: 単体パーツなので置く位置はどこでも良い (元スライドの使用パーツも「９」のみ)。
-    // 「９」は石板で90度左に回してあるので、元の向き (0度) に戻して置く (ユーザー指定 2026-11-20)
+    // 「９」は石板で90度左に回してある (そのままだと「の」) ので、元の向き (0度) に戻して置く (ユーザー指定 2026-11-20)
     required: ["digit_9"],
     rules: [{ type: "rot", a: "digit_9", value: 0 }],
   },
   8: { // Q9 ベルリンの壁: x が ベル < リ < ン < の < 壁 の順。壁は9問目だけ、背景をドラッグして取り出せる (drag.js)。
     // ベルは石板のベル・音量の画面 (メニュー) のベルのどちらでも良い (もう片方は11問目で使う)
-    required: ["illust_bell|ui_bell", "kata_ri", "kata_n", "hira_no", "wall"],
+    required: ["illust_bell|ui_bell", "kata_ri", "kata_n", "digit_9", "wall"], // digit_9 は、そのままの向きで「の」
     rules: [
       { type: "ltX", a: "illust_bell|ui_bell", b: "kata_ri" },
       { type: "ltX", a: "kata_ri", b: "kata_n" },
-      { type: "ltX", a: "kata_n", b: "hira_no" },
-      { type: "ltX", a: "hira_no", b: "wall" },
+      { type: "ltX", a: "kata_n", b: "digit_9" },
+      { type: "ltX", a: "digit_9", b: "wall" },
+      { type: "rot", a: "digit_9", value: 270 },
     ],
   },
   9: { // Q10 １０: 問題番号「10/15」の「10」を取り出して置く (ユーザー指定 2026-11-17)。位置は自由。
@@ -325,6 +328,7 @@ function restoreMarkCircle() {
 function showQuestionZone(index) {
   const solved = index in solvedParts;
   allParts().forEach((el) => {
+    if (el.classList.contains("dragging")) { el.classList.remove("is-hidden"); return; } // 指で持ったまま移ってきたパーツは隠さない
     const owner = consumedBy[el.dataset.partId];
     const own = owner === index;
     // 使用済みパーツは、それを使った問題の画面でだけ見える。

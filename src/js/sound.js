@@ -1,8 +1,13 @@
-// 効果音。素材は効果音ラボ (assets/CREDITS.md)。規約で直リンクは禁止なので、assets/sounds/ に置いたものを鳴らす。
+// 効果音と BGM。素材は assets/sounds/ (出典は assets/CREDITS.md)。効果音ラボは規約で直リンク禁止なので、置いたものを鳴らす。
+//
+// 全部の音を同じ大きさに聞こえるようにそろえて、音量の調節 (天狗の鼻) でまとめて変える (2026-12-11 ユーザー指示)。
+// - 録音の大きさは素材ごとに違うので、素材ごとの倍率 (soundGain) をかけてから、音量の調節をかける
+// - BGM だけは、音量 80 から上は大きさを変えない
+// - 大きさは Web Audio で変える (iPhone は audio.volume を変えられないため)。
+//   index.html を直接開いたとき (file://) は Web Audio に音を読み込めないので、audio.volume で鳴らす
 //
 // ブラウザは、ページを開いてから一度もクリック・タップしていないうちは音を鳴らさない (自動再生の制限)。
 // そのため、ページを開いた直後の1問目の出題音は鳴らないことがある (鳴らせなかった音は黙って捨てる)。
-// BGM は魔王魂の曲 (下の「BGM」)。
 
 const SOUND_DIR = "assets/sounds/";
 const SOUND_FILES = {
@@ -10,35 +15,91 @@ const SOUND_FILES = {
   correct: "correct1.mp3",     // クイズ正解1
   incorrect: "incorrect1.mp3", // クイズ不正解1
   click: "decision31.mp3",     // 決定ボタンを押す31 (戻る/進む/メニューなどのボタン)
-  buzzer: "quiz-button2.mp3",  // クイズ早押しボタン2
+  buzzer: "quiz-button2.mp3",  // クイズ早押しボタン2 (再生/一時停止ボタン)
   bell: "tirin1.mp3",          // チリン (音量を変えたとき / 音量の画面のベルを押したとき)
   wind: "wind1.mp3",           // 風が吹く1 (約105秒。定期的に一部分だけ流す)
 };
+const BGM_FILE = "maou_game_dangeon02.mp3"; // 魔王魂のダンジョンの曲
+
+// それぞれの素材の聞こえる大きさ (LUFS。2026-12-11 に測った値。短い音はいちばん大きい 0.4秒、風と BGM は全体の平均的な所)。
+// 素材を差し替えたら、ここも測り直す。gate は下の buildGateSound で作る門の音
+const LOUDNESS = {
+  question: -12.7, correct: -13.0, incorrect: -20.8, click: -22.0, buzzer: -15.4, bell: -16.4,
+  wind: -24.0, bgm: -14.6, gate: -10.2,
+};
+const TARGET_LOUDNESS = -18; // 全部の音を、音量 100 のときこの大きさにそろえる
+const soundGain = (name) => 10 ** ((TARGET_LOUDNESS - LOUDNESS[name]) / 20);
 
 let masterVolume = 0.07; // 音量 (0〜1)。最初は 7 (2026-11-27 ユーザー指示。元スライドは 50)。menu.js の音量調節 (天狗の鼻) で変える
+const BGM_MAX_VOLUME = 0.8; // BGM はこの音量 (80) で上限になる
+const bgmVolume = () => Math.min(masterVolume, BGM_MAX_VOLUME);
 
 const QUESTION_ECHO_MS = 160; // 出題音の「2重」: 1回目からこれだけ遅らせて、もう1回重ねて鳴らす
 
 const WIND_INTERVAL_MS = 25000; // 風が吹く間隔
 const WIND_PLAY_MS = 6000;      // 1回に吹く長さ
 const WIND_FADE_MS = 1500;      // 吹き始め・吹き終わりのフェード
-const WIND_VOLUME = 0.6;        // 風の音の大きさ (masterVolume に掛ける)
 
-// 読み込みは最初に1回だけ。鳴らすたびに複製するので、同じ音を重ねて鳴らせる
-const soundBank = {};
+// ---- Web Audio の準備 ----
+const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+const audioCtx = AudioContextClass ? new AudioContextClass() : null;
+const canLoadSounds = !!audioCtx && location.protocol !== "file:";
+// iPhone: マナーモードでも鳴るようにする (問題の出題音が聞こえないと困るので)。この設定があるのは Safari だけ
+if (navigator.audioSession) navigator.audioSession.type = "playback";
+
+// 出口は2つ: 効果音・風・門の音 (音量のとおり) と、BGM (80 で頭打ち)
+const sfxBus = audioCtx ? audioCtx.createGain() : null;
+const bgmBus = audioCtx ? audioCtx.createGain() : null;
+if (audioCtx) {
+  sfxBus.connect(audioCtx.destination);
+  bgmBus.connect(audioCtx.destination);
+}
+
+// 長い音 (BGM と風) は、少しずつ読みながら鳴らす
+function longSound(file, name, bus) {
+  const audio = new Audio(SOUND_DIR + file);
+  audio.preload = "auto";
+  let level = null; // この素材の倍率 (GainNode)
+  if (canLoadSounds) {
+    level = audioCtx.createGain();
+    level.gain.value = soundGain(name);
+    audioCtx.createMediaElementSource(audio).connect(level).connect(bus);
+  }
+  return { audio, level };
+}
+
+// 短い効果音は最初に読み込んでおく。同じ音を重ねて鳴らせる
+const soundBuffers = {};  // 名前 → AudioBuffer
+const soundElements = {}; // file:// 用
 Object.entries(SOUND_FILES).forEach(([name, file]) => {
-  const a = new Audio(SOUND_DIR + file);
-  a.preload = "auto";
-  soundBank[name] = a;
+  if (name === "wind") return;
+  if (!canLoadSounds) {
+    soundElements[name] = new Audio(SOUND_DIR + file);
+    soundElements[name].preload = "auto";
+    return;
+  }
+  fetch(SOUND_DIR + file)
+    .then((res) => res.arrayBuffer())
+    .then((data) => audioCtx.decodeAudioData(data))
+    .then((buffer) => { soundBuffers[name] = buffer; })
+    .catch(() => {}); // 読めなくても、音が鳴らないだけで遊べる
 });
 
-function playSound(name, volume = 1) {
-  const base = soundBank[name];
-  if (!base) return null;
-  const a = base.cloneNode();
-  a.volume = Math.min(1, Math.max(0, masterVolume * volume));
-  a.play().catch(() => {}); // 自動再生の制限で鳴らせないときは何もしない
-  return a;
+function playSound(name) {
+  if (!canLoadSounds) {
+    if (!soundElements[name]) return;
+    const a = soundElements[name].cloneNode();
+    a.volume = Math.min(1, masterVolume * soundGain(name));
+    a.play().catch(() => {});
+    return;
+  }
+  if (!soundBuffers[name]) return;
+  const src = audioCtx.createBufferSource();
+  src.buffer = soundBuffers[name];
+  const level = audioCtx.createGain();
+  level.gain.value = soundGain(name);
+  src.connect(level).connect(sfxBus);
+  src.start();
 }
 
 // 出題音は2重 (元スライド: 1問目から2重にして「2つの問題が流れている」ことを示す。1重は例題だけ)
@@ -57,14 +118,6 @@ function playQuestionSoundTwice() {
 
 // ---- 迷宮の門の音 (gate.js)。音の素材は使わず、その場で作る (Web Audio) ----
 // 開くとき: 低いゴゴゴ (低い音だけ残したノイズ) と、木がきしむような低い音。
-let gateAudioCtx = null;
-function gateCtx() {
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return null;
-  if (!gateAudioCtx) gateAudioCtx = new AC();
-  if (gateAudioCtx.state === "suspended") gateAudioCtx.resume().catch(() => {});
-  return gateAudioCtx;
-}
 function gateNoise(ctx, seconds) {
   const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * seconds), ctx.sampleRate);
   const d = buf.getChannelData(0);
@@ -77,11 +130,8 @@ function gateNoise(ctx, seconds) {
   src.buffer = buf;
   return src;
 }
-function playGateSound(seconds = 4.5) { // seconds: 揺れ始めから開ききるまで (gate.js)
-  const ctx = gateCtx();
-  if (!ctx || masterVolume <= 0) return;
+function buildGateSound(ctx, out, dur) {
   const t = ctx.currentTime;
-  const dur = seconds;
   // ゴゴゴ
   const rumble = gateNoise(ctx, dur);
   const lp = ctx.createBiquadFilter();
@@ -89,10 +139,10 @@ function playGateSound(seconds = 4.5) { // seconds: 揺れ始めから開きき�
   lp.frequency.value = 140;
   const g = ctx.createGain();
   g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(1.6 * masterVolume, t + 0.35);
-  g.gain.setValueAtTime(1.6 * masterVolume, t + dur - 1.1);
+  g.gain.linearRampToValueAtTime(1.6, t + 0.35);
+  g.gain.setValueAtTime(1.6, t + dur - 1.1);
   g.gain.linearRampToValueAtTime(0, t + dur);
-  rumble.connect(lp).connect(g).connect(ctx.destination);
+  rumble.connect(lp).connect(g).connect(out);
   rumble.start(t);
   rumble.stop(t + dur);
   // ギィー (ゆっくり音程が上下する低い音)
@@ -107,46 +157,56 @@ function playGateSound(seconds = 4.5) { // seconds: 揺れ始めから開きき�
   bp.Q.value = 3;
   const cg = ctx.createGain();
   cg.gain.setValueAtTime(0, t + 0.9);
-  cg.gain.linearRampToValueAtTime(0.35 * masterVolume, t + 1.4);
+  cg.gain.linearRampToValueAtTime(0.35, t + 1.4);
   cg.gain.linearRampToValueAtTime(0, t + dur - 0.6);
-  creak.connect(bp).connect(cg).connect(ctx.destination);
+  creak.connect(bp).connect(cg).connect(out);
   creak.start(t + 0.9);
   creak.stop(t + dur - 0.5);
 }
+function playGateSound(seconds = 4.5) { // seconds: 揺れ始めから開ききるまで (gate.js)
+  if (!audioCtx) return;
+  if (audioCtx.state !== "running") audioCtx.resume().catch(() => {});
+  const level = audioCtx.createGain();
+  level.gain.value = soundGain("gate");
+  level.connect(sfxBus);
+  buildGateSound(audioCtx, level, seconds);
+}
+
 // ---- 風: 定期的に吹く。長い音源の中から、毎回ちがう場所を少しだけ流す ----
 // 風 (飾りの風のパーツ) を答えに使った後 (4問目 湘南乃風に正解した後) は、もう吹かない (2026-11-20 ユーザー指示)
 const windUsed = () => consumedBy["decor_wind"] !== undefined; // answers.js
-let windGust = null; // いま鳴っている風 { audio, timer }
+const wind = longSound(SOUND_FILES.wind, "wind", sfxBus);
+let windGust = null; // 風が吹いている間のタイマー
+
+function setWindFade(x) { // 0〜1
+  if (wind.level) wind.level.gain.value = soundGain("wind") * x;
+  else wind.audio.volume = Math.min(1, masterVolume * soundGain("wind") * x);
+}
 
 function stopWind() {
-  if (!windGust) return;
-  windGust.audio.pause();
-  clearInterval(windGust.timer);
+  if (windGust === null) return;
+  clearInterval(windGust);
   windGust = null;
+  wind.audio.pause();
 }
 
 function blowWind() {
   if (windUsed()) return;
-  const a = playSound("wind", 0);
-  if (!a) return;
-  const peak = Math.min(1, masterVolume * WIND_VOLUME);
-  const start = () => {
-    const room = Math.max(0, a.duration - WIND_PLAY_MS / 1000);
-    a.currentTime = Math.random() * room;
-  };
-  if (a.readyState >= 1) start(); else a.addEventListener("loadedmetadata", start, { once: true });
+  stopWind(); // 前の風が残っていたら止める
+  const a = wind.audio;
+  const seek = () => { a.currentTime = Math.random() * Math.max(0, a.duration - WIND_PLAY_MS / 1000); };
+  if (a.readyState >= 1) seek(); else a.addEventListener("loadedmetadata", seek, { once: true });
+  setWindFade(0);
+  a.muted = false;
+  a.play().catch(() => {});
 
   // 音量の上げ下げはタイマーで行う (requestAnimationFrame だと、タブが裏にある間止まって鳴りっぱなしになる)
   const t0 = performance.now();
-  const timer = setInterval(() => {
+  windGust = setInterval(() => {
     const t = performance.now() - t0;
-    if (t >= WIND_PLAY_MS) { a.pause(); clearInterval(timer); if (windGust && windGust.audio === a) windGust = null; return; }
-    const fadeIn = Math.min(1, t / WIND_FADE_MS);
-    const fadeOut = Math.min(1, (WIND_PLAY_MS - t) / WIND_FADE_MS);
-    a.volume = peak * Math.max(0, Math.min(fadeIn, fadeOut));
+    if (t >= WIND_PLAY_MS) { stopWind(); return; }
+    setWindFade(Math.max(0, Math.min(1, t / WIND_FADE_MS, (WIND_PLAY_MS - t) / WIND_FADE_MS)));
   }, 50);
-  stopWind(); // 前の風が残っていたら止める
-  windGust = { audio: a, timer };
 }
 
 // 風を使って正解したら、吹いている途中の風も止める
@@ -158,39 +218,38 @@ document.addEventListener("pointerdown", () => {
   setInterval(blowWind, WIND_INTERVAL_MS);
 }, { once: true });
 
-// ---- BGM: 魔王魂のダンジョンの曲 (assets/CREDITS.md) を繰り返し流す ----
-// 16問目は音量を 100 にしないと解けないので、BGM はかなり小さめにして、音量 80 から上は大きさを変えない (2026-12-11 ユーザー指示)。
-// 音量 0 → 無音、0〜80 → 音量に比例して大きくなる、80〜100 → BGM_MAX のまま
-const BGM_FILE = "maou_game_dangeon02.mp3";
-const BGM_MAX = 0.08;       // BGM のいちばん大きいとき (音源そのままを 1 とした割合)。BGM の大きさを変えるならここ
-const BGM_MAX_VOLUME = 0.8; // この音量 (80) で BGM は上限になる
+// ---- BGM: 繰り返し流す ----
+const bgm = longSound(BGM_FILE, "bgm", bgmBus);
+bgm.audio.loop = true;
 
-const bgm = new Audio(SOUND_DIR + BGM_FILE);
-bgm.loop = true;
-bgm.preload = "auto";
-let bgmGain = null; // 大きさは Web Audio で変える (iPhone は audio.volume を変えられず、元の大きさで鳴ってしまうため)
-
-const bgmLevel = () => BGM_MAX * Math.min(masterVolume, BGM_MAX_VOLUME) / BGM_MAX_VOLUME;
-
-function updateBgmVolume() { // menu.js が音量を変えるたびに呼ぶ
-  if (bgmGain) bgmGain.gain.value = bgmLevel();
-  else bgm.volume = bgmLevel();
-}
-
-function startBgm() {
-  const ctx = gateCtx(); // 止まっていたら再開する
-  // index.html を直接開いたとき (file://) は Web Audio を通すと無音になるので、通さない
-  if (ctx && !bgmGain && location.protocol !== "file:") {
-    bgmGain = ctx.createGain();
-    ctx.createMediaElementSource(bgm).connect(bgmGain).connect(ctx.destination);
-    bgm.volume = 1;
+// 音量の調節を、鳴っている音にも反映する (menu.js が音量を変えるたびに呼ぶ)
+function updateVolume() {
+  if (audioCtx) {
+    sfxBus.gain.value = masterVolume;
+    bgmBus.gain.value = bgmVolume();
   }
-  updateBgmVolume();
-  if (bgm.paused) bgm.play().catch(() => {});
+  if (!bgm.level) bgm.audio.volume = Math.min(1, bgmVolume() * soundGain("bgm"));
 }
+updateVolume();
 
-// 最初の操作 (ふつうは「門を開ける」) で流し始める。スマホは指を離したときでないと鳴らせないので、いくつかの操作で試す
-["pointerdown", "pointerup", "click", "keydown"].forEach((type) => document.addEventListener(type, startBgm, true));
+// ---- 最初の操作で、音を使えるようにする ----
+// 最初の操作 (ふつうは「門を開ける」) で BGM を流し始める。スマホは指を離したときでないと鳴らせないので、いくつかの操作で試す。
+// 電話などで止まった後も、次の操作で再開する
+let windUnlocked = false;
+function unlockAudio() {
+  if (audioCtx && audioCtx.state !== "running") audioCtx.resume().catch(() => {});
+  if (bgm.audio.paused) bgm.audio.play().catch(() => {});
+  // iPhone は、指で触ったときに一度でも鳴らした音しか、あとからタイマーで鳴らせないので、風も一度だけ音を消して鳴らしておく
+  if (!windUnlocked && windGust === null) {
+    wind.audio.muted = true;
+    wind.audio.play().then(() => {
+      windUnlocked = true;
+      if (windGust === null) wind.audio.pause();
+      wind.audio.muted = false;
+    }).catch(() => {});
+  }
+}
+["pointerdown", "pointerup", "click", "keydown"].forEach((type) => document.addEventListener(type, unlockAudio, true));
 
 // ---- ボタンの音 ----
 document.getElementById("menu-btn").addEventListener("click", () => playSound("click"));

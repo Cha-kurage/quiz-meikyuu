@@ -62,11 +62,14 @@
     { text: "まずは基本の操作から教えよう" },
     { text: "左上の三本線がメニューのボタンだ。音量の調節や、この説明を\nもう一度見ることができる。メニューを開き「音量の調節」を押してみるがよい", focus: ["#menu-btn", '[data-menu="volume"]'], waitFor: "volumeOpened", menu: true },
     { text: "つまみを左右に動かすと、音量が変わる。\n聞きやすい大きさにしたら「閉じる」を押すのだ", waitFor: "volumeClosed" },
-    { text: "肝心のクイズについてだが、早押しボタンを押して答える、\nいわゆる早押しクイズに挑んでもらう", focus: ["#buzzer-btn"] },
+    { text: "肝心のクイズについてだが、君たちには\n早押しクイズに挑んでもらう" },
+    // 再生 / 一時停止ボタンの説明 (2026-12-11 ユーザー指示)。セリフの ▶ と ⏸ はボタンと同じ絵になる (charNode)
+    { text: "問題文の下の ▶ を押せば、問題文が再生される", focus: ["#buzzer-btn"] },
+    { text: "再生中はボタンが ⏸ に変わる。⏸ を押せば問題文は停止するのだ。\nもう一度 ▶ を押せば、続きから再生される", focus: ["#buzzer-btn"], demoPause: true },
     { text: "これは解答ゾーンという。この中にイラストや文字を並べて\nクイズの答えを作れば、それが君たちの回答となる", focus: ["#answer-zone"] },
-    { text: "早押しボタンを押さずにしばらく待てば、\n私がクイズの答えを教えてやろう" },
+    { text: "問題文を止めずにしばらく待てば、\n私がクイズの答えを教えてやろう" },
     // 答えが出たら、偽天狗が早押しボタンの横へ行って答えを言い、戻ってきて次のセリフ「見たであろう」へ (reveal)
-    { text: "疑うならば、例題を見てみるがよい。早押しボタンを押せば問題が流れる。\n押したら、そのまま答えが出るまで待つのだ", focus: ["#buzzer-btn"], waitFor: "revealed", buzzer: true },
+    { text: "疑うならば、例題を見てみるがよい。▶ を押せば問題が流れる。\n押したら、そのまま答えが出るまで待つのだ", focus: ["#buzzer-btn"], waitFor: "revealed", buzzer: true },
     { text: "見たであろう。石板には、答えとなるパーツが置いてある。今回は\n「富」「＋」「ー」「山」の4つを解答ゾーンに置いて回答すれば正解となる", focus: TUT_PARTS },
     { text: "ただし、正しい配置で回答せねば不正解となる。心してかかるのだ" },
     { text: "まずは「富」をドラッグして、解答ゾーンに置いてみるがよい", focus: ['.part[data-file="tut_fu"]', "#answer-zone"], waitFor: "fuPlaced", movable: ["tut_fu"] },
@@ -106,6 +109,18 @@
     }));
   }
 
+  // セリフの ▶ と ⏸ は、再生 / 一時停止ボタンと同じ絵にして出す
+  function charNode(ch) {
+    const icon = ch === "▶" ? "play" : ch === "⏸" ? "pause" : null;
+    if (!icon) return document.createTextNode(ch);
+    const el = document.createElement("span");
+    el.className = "tut-icon";
+    el.setAttribute("role", "img");
+    el.setAttribute("aria-label", icon === "play" ? "再生ボタン" : "一時停止ボタン");
+    el.appendChild(document.querySelector(`#buzzer-btn .icon-${icon}`).cloneNode(true));
+    return el;
+  }
+
   // セリフを1文字ずつ出す。出している間は天狗が揺れる。
   // content は文字列か、区切りの配列 [{ text, cls }] (区切りごとに1行。cls で見た目を変える: 例題の答え)
   let typingSegs = [];
@@ -126,14 +141,14 @@
       while (k < typingSegs.length && typingSegs[k].shown >= typingSegs[k].chars.length) k++;
       if (k >= typingSegs.length) { finishTyping(); return; }
       const seg = typingSegs[k];
-      seg.el.textContent += seg.chars[seg.shown++];
+      seg.el.appendChild(charNode(seg.chars[seg.shown++]));
     }, TYPE_MS);
     typingDone = onDone || null;
   }
   let typingDone = null;
   function finishTyping() {
     clearInterval(typingTimer);
-    typingSegs.forEach((seg) => { seg.el.textContent = seg.chars.join(""); seg.shown = seg.chars.length; });
+    typingSegs.forEach((seg) => { seg.el.replaceChildren(...seg.chars.map(charNode)); seg.shown = seg.chars.length; });
     typedAll = true;
     tengu.classList.remove("talking");
     const done = typingDone;
@@ -162,6 +177,7 @@
     stage.classList.toggle("tut-no-submit", !step.submit);
     stage.classList.toggle("tut-no-buzzer", !step.buzzer);
     stage.classList.toggle("tut-no-menu", stepIndex < STEPS.findIndex((s) => s.menu));
+    document.getElementById("buzzer-btn").classList.toggle("demo-pause", !!step.demoPause);
     typeText(step.text);
     setFocus(step.focus);
     updateNextButton();
@@ -269,6 +285,7 @@
     skipBtn.hidden = true;
     replay = false;
     refreshTutTengu();
+    document.getElementById("buzzer-btn").classList.remove("demo-pause");
     stage.classList.remove("tutorial", "tut-buzzer", "tut-no-submit", "tut-no-buzzer", "tut-no-menu");
     startQuestion(returnIndex);
   }

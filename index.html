@@ -26,10 +26,11 @@
       <div id="question-status"></div>
     </section>
 
-    <!-- 出題ゾーン下部: 早押しボタン。問題を開いたら、押されるまで上に吹き出しを出して待つ (quiz.js) -->
+    <!-- 出題ゾーン下部: 再生 (▶) / 一時停止 (⏸) ボタン。問題を開いたら、押されるまで上に吹き出しを出して待つ (quiz.js) -->
     <div id="buzzer-hint" hidden>ボタンを押して出題</div>
-    <button id="buzzer-btn" type="button" aria-label="早押しボタン">
-      <img src="assets/images/ui/buzzer.png" alt="" draggable="false">
+    <button id="buzzer-btn" type="button" aria-label="問題を再生">
+      <svg class="icon-play" viewBox="0 0 100 100" aria-hidden="true"><path d="M36 24 L78 50 L36 76 Z"/></svg>
+      <svg class="icon-pause" viewBox="0 0 100 100" aria-hidden="true"><path d="M29 26 h15 v48 h-15 Z M56 26 h15 v48 h-15 Z"/></svg>
     </button>
 
     <!-- 右: パーツ置き場 (石板) -->

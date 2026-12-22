@@ -9,7 +9,9 @@
 // - 10問目だけ、問題番号「10/15」の「10」をドラッグするとパーツとして取れる。ゾーンの外で放すと番号に戻る
 // - チュートリアル中は、例題 (富士山) のパーツのうち、いまのセリフで使うものだけ動かせる (tutorial.js)
 // - 解答済みの問題の⭕をドラッグすると、丸のパーツとして取り出せる (15問目 Quiz の Q)。
-//   石板の上で放すとそこに置かれてパーツになる。石板以外で放すと⭕に戻る
+//   石板の上で放すとそこに置かれてパーツになる。石板以外で放すと⭕に戻る。
+//   指で持ったまま別の指で「戻る」「進む」を押すと、持ったままほかの問題へ運んで、解答ゾーンに置ける (quiz.js)
+// - 画面の飾り (木・風・松明) と音量の画面のベルは、それを答えに使う問題でだけ動かせる
 // マウス・タッチ共通 (Pointer Events)。ステージの拡縮を考慮してステージ座標で扱う。
 
 (() => {
@@ -18,6 +20,19 @@
 
   let topZ = 1;
   let drag = null; // { el, pointerId, dx, dy, moved }
+  window.isHoldingPart = () => !!drag; // quiz.js (持ったままページを移る)
+
+  // ---- いつ動かせるか ----
+  // 画面の飾り (木・風・松明) と音量の画面のベルは、それを答えに使う問題でだけ動かせる (2026-12-11 ユーザー指示)。
+  // どの問題で使うかは answers.js の ANSWER_CHECKS から調べる。
+  // ただし、解答ゾーンに置いたままの飾りは、外へ戻せるように、ほかの問題でも動かせる
+  const usedHere = (file) => !isQuestionSolved(currentQuestionIndex) &&
+    ((ANSWER_CHECKS[currentQuestionIndex] || {}).required || []).some((key) => key.split("#")[0].split("|").includes(file));
+  const canMoveHere = (el) => !el.classList.contains("decor") || isInAnswerZone(el) || usedHere(el.dataset.file);
+  window.refreshMovableParts = () => document.querySelectorAll(".part.decor").forEach((el) =>
+    el.classList.toggle("fixed-here", !canMoveHere(el))); // 動かせないときは、掴めるカーソルにしない
+  window.canTakeVolumeBell = () => !inTutorial() && usedHere("ui_bell"); // menu.js
+  document.addEventListener("parts:changed", () => refreshMovableParts());
 
   const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
   // 範囲より部品が大きいときは中央に寄せる
@@ -98,7 +113,7 @@
     return {
       big, small,
       dist: Number(el.dataset.shrinkDist),
-      startFrac: clamp((big - size) / (big - small), 0, 1), // 0=大きい / 1=小さい
+      startFrac: big === small ? 0 : clamp((big - size) / (big - small), 0, 1), // 0=大きい / 1=小さい
       from: p,
       rel: { x: (c.x - p.x) / size, y: (c.y - p.y) / size },
     };
@@ -109,6 +124,9 @@
     document.dispatchEvent(new CustomEvent("parts:changed"));
   }
 
+  // ほかの問題へ運んで、そのまま解答ゾーンに置いた丸は、手に入れたことにする (ゾーンの外へ出すと、石板のここへ戻る)
+  const CARRIED_CIRCLE_HOME = { x: 1410, y: 410 };
+
   function drop(el) {
     const { x, y } = center(el);
     const z = zoneRect();
@@ -117,6 +135,11 @@
       if (el.dataset.bigSize) setSize(el, Number(el.dataset.smallSize)); // 解答ゾーンに置いた木は必ず小さいサイズ
       const hw = el.offsetWidth / 2, hh = el.offsetHeight / 2;
       setCenter(el, clampIn(x, z.l + hw, z.r - hw), clampIn(y, z.t + hh, z.b - hh));
+      if (el.dataset.origin === "mark" && el.dataset.fresh) {
+        el.dataset.homeX = CARRIED_CIRCLE_HOME.x;
+        el.dataset.homeY = CARRIED_CIRCLE_HOME.y;
+        delete el.dataset.fresh;
+      }
     } else if (["mark", "ask", "nose"].includes(el.dataset.origin) && pointInTablet(x, y)) {
       // 取り出したパーツ (⭕の丸 / 偽天狗 / 鼻) は、石板の上で放すとそこに置かれる (以後はそこが戻り先)
       el.dataset.homeX = x;
@@ -150,7 +173,7 @@
 
   function beginDrag(el, e) {
     e.preventDefault();
-    el.setPointerCapture(e.pointerId);
+    try { el.setPointerCapture(e.pointerId); } catch (_) { /* 無くても、動きは document で受け取る */ }
 
     const p = toStage(e);
     const c = center(el);
@@ -189,6 +212,13 @@
     return a.data[(y * a.w + x) * 4 + 3] > 24;
   }
 
+  // パーツを掴めるか。チュートリアル中は、いまのセリフで使う例題のパーツだけ (tutorial.js)
+  const canGrab = (el) => (inTutorial() ? tutorialCanMove(el) : canMoveHere(el));
+  function grab(el, e) {
+    if (!canGrab(el)) { e.preventDefault(); return; }
+    beginDrag(el, e);
+  }
+
   layer.addEventListener("pointerdown", (e) => {
     const el = e.target.closest(".part");
     if (!el || drag) return;
@@ -196,10 +226,39 @@
       takeWall(e);
       return;
     }
-    // チュートリアル中は、いまのセリフで使う例題のパーツだけ動かせる (tutorial.js)
-    if (inTutorial() && !tutorialCanMove(el)) { e.preventDefault(); return; }
-    beginDrag(el, e);
+    grab(el, e);
   });
+
+  // ---- 指で小さいパーツを掴みやすくする ----
+  // スマホは画面を縮めて出すので、解答ゾーンの天狗の鼻は高さが十数px しかなく、指が少しずれると掴めなかった (2026-12-11 修正)。
+  // 指で触ったときは、小さいパーツの当たり判定を指の大きさ (44px) まで広げる
+  const TOUCH_TARGET_PX = 44;
+  const TINY_PX = 24; // これより細いパーツは、指の下に別のパーツがあっても、重ねて上に置いてあれば優先して掴む
+  function smallPartNear(x, y, under) {
+    let best = null, bestDist = Infinity;
+    layer.querySelectorAll(".part").forEach((el) => {
+      if (el === under || el.matches(".frozen, .is-hidden, .bg") || !canGrab(el)) return;
+      const r = el.getBoundingClientRect(); // 非表示のものは大きさ 0
+      const thin = Math.min(r.width, r.height);
+      if (!thin || thin >= (under ? TINY_PX : TOUCH_TARGET_PX)) return;
+      if (under && Number(el.style.zIndex) < Number(under.style.zIndex)) return;
+      const dx = Math.abs(x - (r.left + r.width / 2)), dy = Math.abs(y - (r.top + r.height / 2));
+      if (dx > Math.max(r.width, TOUCH_TARGET_PX) / 2 || dy > Math.max(r.height, TOUCH_TARGET_PX) / 2) return;
+      const d = Math.hypot(dx, dy);
+      if (d < bestDist) { best = el; bestDist = d; }
+    });
+    return best;
+  }
+  stage.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "touch" || drag) return;
+    const under = e.target.closest(".part");
+    const onEmpty = [stage.id, "answer-zone", "parts-tablet"].includes(e.target.id);
+    if (!under && !onEmpty) return; // ボタンや吹き出しの上
+    const near = smallPartNear(e.clientX, e.clientY, under);
+    if (!near) return;
+    e.stopImmediatePropagation();
+    beginDrag(near, e);
+  }, true);
 
   // ---- 9問目の壁: 背景 (何も無い所) をドラッグすると、そこの壁がパーツとして取れる ----
   // 取った跡 (#wall-hole) からは、外の草原と鉄格子が見える。
@@ -324,11 +383,11 @@
     }
   }
 
-  // 音量の画面の鼻の左のベル: 押しただけならベルが鳴る。チュートリアル中・16問目は取り出せない
+  // 音量の画面の鼻の左のベル: 押しただけならベルが鳴る。取り出せるのは、ベルを答えに使う問題だけ
   const volumeBell = document.getElementById("volume-bell");
   pressToTake(volumeBell, {
     pressable: () => !volumeBell.classList.contains("taken"),
-    takeable: () => !inTutorial() && currentQuestionIndex !== FINAL_INDEX,
+    takeable: () => canTakeVolumeBell(),
     part: () => document.querySelector(".part.ui-bell"),
     hideClass: "in-volume",
     onTake: () => { refreshVolumeBell(); closeVolume(); }, // 解答ゾーンが見えるように、音量の画面を閉じる (menu.js)
@@ -382,7 +441,8 @@
     onTake: () => refreshAnswerTengu(), // quiz.js
   });
 
-  layer.addEventListener("pointermove", (e) => {
+  // 指の動きは document で受け取る (取り出した直後などに、イベントがパーツに届かない端末があっても動くように)
+  document.addEventListener("pointermove", (e) => {
     if (!drag || e.pointerId !== drag.pointerId) return;
     const p = toStage(e);
     if (!drag.moved && Math.hypot(e.clientX - drag.from.x, e.clientY - drag.from.y) >= TAP_SCREEN_PX) drag.moved = true;
@@ -390,7 +450,7 @@
     if (s) {
       const moved = Math.hypot(p.x - s.from.x, p.y - s.from.y);
       const frac = pointInZone(p.x, p.y) ? 1 : clamp(s.startFrac + moved / s.dist, 0, 1);
-      const size = s.big + (s.small - s.big) * frac;
+      const size = s.big + (Number(drag.el.dataset.smallSize) - s.big) * frac; // ゾーンでの大きさは、持ったままページを移ると変わることがある (12問目の丸)
       setSize(drag.el, size);
       setCenter(drag.el, clamp(p.x + s.rel.x * size, 0, STAGE_W), clamp(p.y + s.rel.y * size, 0, STAGE_H));
     } else {
@@ -408,8 +468,8 @@
     drop(el);
     if (tapped) handleTap(el, from);
   }
-  layer.addEventListener("pointerup", endDrag);
-  layer.addEventListener("pointercancel", endDrag);
+  document.addEventListener("pointerup", endDrag);
+  document.addEventListener("pointercancel", endDrag);
 
   // ダブルクリック (ダブルタップ) で90度回転。
   // ブラウザの dblclick イベントは使わず、動かさずに押して放した (タップ) のが同じパーツに続けて2回あったら回す。

@@ -19,7 +19,11 @@
       { file: "tut_yama", x: 450, y: Y, rot: 0 },
     ],
     0: [{ file: "illust_tanuki", x: 440, y: Y }],
-    1: row(["hira_ki", "hira_no", "hira_ko"]),
+    1: [
+      { file: "hira_ki", x: 110, y: Y },
+      { file: "digit_9", x: 260, y: Y, rot: 270 }, // 「の」
+      { file: "hira_ko", x: 410, y: Y },
+    ],
     2: [
       { file: "kanji_shou", x: 120, y: Y },
       { file: "illust_bamboo", x: 260, y: 45 },
@@ -30,7 +34,13 @@
     5: [{ file: "kata_to", x: 440, y: Y, rot: 90 }],
     6: row(["illust_shiga", "kata_ra", "illust_tree", "kata_ya", "illust_tree"]),
     7: [{ file: "digit_9", x: 440, y: Y, rot: 0 }],
-    8: row(["illust_bell|ui_bell", "kata_ri", "kata_n", "hira_no", "wall"]),
+    8: [
+      { file: "illust_bell|ui_bell", x: 110, y: Y },
+      { file: "kata_ri", x: 260, y: Y },
+      { file: "kata_n", x: 410, y: Y },
+      { file: "digit_9", x: 560, y: Y, rot: 270 }, // 「の」
+      { file: "wall", x: 710, y: Y },
+    ],
     9: [{ file: "num_10", x: 440, y: Y }],
     10: row(["kata_te", "kata_small_i", "kata_n", "illust_car", "illust_bell|ui_bell"]),
     11: [

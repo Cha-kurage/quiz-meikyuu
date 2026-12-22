@@ -9,8 +9,9 @@
 // 読み上げの進み具合は問題ごとに覚えておき、戻る/進むで戻ってきたら、そこまでを表示する。
 // 問題ごとのタイマー: 問題文が出始めたときから動き、早押しボタンで止まる / もう一度押すと再開。
 // 正解したら、そのときのタイマーの値を記録する (solveTimes)。ほかの問題へ移っている間は止まる。
-// 問題を開いた直後は読み始めず、早押しボタンの上に「ボタンを押して出題」の吹き出しを出して待つ。
+// 問題を開いた直後は読み始めず、ボタンの上に「ボタンを押して出題」の吹き出しを出して待つ。
 // 押すと読み始め、そのあとは押すたびに一時停止 / 続きから再開する。
+// このボタン (コードでは buzzer) は、押すと始まるときは再生 (▶)、押すと止まるときは一時停止 (⏸) の見た目 (2026-12-11 ユーザー指示)。
 
 const CHARS_PER_LINE = 5;
 const CHAR_INTERVAL_MS = 180;
@@ -146,7 +147,7 @@ document.addEventListener("question:solved", (e) => {
 // ---- 16問目 (最終問題) ----
 // 15問目に正解して少したったら、16問目へ進む。16問目は白紙: 問題番号・タイマー・問題文は出さず、
 // 早押しボタンは見えるが押しても反応しない。石板には、まだ使っていないパーツがそのまま残る (判定は偽天狗と鼻だけを見る)。
-// 「これで回答」・戻る/進む は使える。16問目へは、15問目に正解していなくても「進む」で行ける (2026-11-27)。
+// 「これで回答」・戻る は使える。16問目へは、ほかの問題と同じく、15問目に正解すると行ける (2026-12-16)。
 const LAST_QUESTION_INDEX = QUESTIONS.length - 1; // 15問目
 const FINAL_DELAY_MS = 1500; // 正解の音と⭕ (出る場合) を見せてから切り替える
 const onFinalPage = () => currentQuestionIndex === FINAL_INDEX;
@@ -163,6 +164,15 @@ function setWaitingForBuzzer(read, label = "ボタンを押して出題") {
   pendingRead = read;
   hintEl.textContent = label || "";
   hintEl.hidden = !read || label === null;
+  refreshBuzzerIcon();
+}
+
+// 流れている (押すと止まる) 間は ⏸、それ以外は ▶。
+// 答えまで読み終えても、タイマーが動いている間は ⏸ (押すとタイマーが止まる)
+function refreshBuzzerIcon() {
+  const playing = !!currentRun && !!currentRun.playing && !pendingRead && !paused;
+  buzzerBtn.classList.toggle("is-playing", playing);
+  buzzerBtn.setAttribute("aria-label", playing ? "問題を一時停止" : "問題を再生");
 }
 
 // 答えのふりがなを「（こぶし）」の形にする。ふりがなの無い答え (かな・数字・英字) は空
@@ -343,7 +353,11 @@ async function readFromInner(q, index, pr, run, stale) {
   pr.countdown = null;
   pr.answered = true;
   showAnswer(q, index, { pop: true });
-  if (index === TUTORIAL_INDEX) document.dispatchEvent(new CustomEvent("tutorial:answer", { detail: { answer: q.answer, reading: readingLabel(q) } }));
+  if (index === TUTORIAL_INDEX) {
+    run.playing = false; // 例題はタイマーを出さないので、読み終えたら ▶ に戻す
+    refreshBuzzerIcon();
+    document.dispatchEvent(new CustomEvent("tutorial:answer", { detail: { answer: q.answer, reading: readingLabel(q) } }));
+  }
 }
 
 function startQuestion(index) {
@@ -358,8 +372,8 @@ function startQuestion(index) {
   const stale = () => runId !== currentRunId;
 
   paused = false;
-  buzzerBtn.classList.remove("is-pressed");
-  buzzerBtn.setAttribute("aria-pressed", "false");
+  refreshMovableParts(); // この問題で動かせる飾り (drag.js)
+  refreshNextButton(); // 正解するまで「進む」は押せない (正解したときもここを通る)
   refreshQuestionNumber(); // 上の小さい問題番号は常に出しておく
   numberEl.classList.add("show");
   stage.classList.toggle("final", index === FINAL_INDEX); // 16問目は白紙 (CSS)
@@ -391,18 +405,37 @@ function startQuestion(index) {
   );
 }
 
-// 戻る / 進む: 問題を切り替える (置いたパーツはそのまま残る)
+// 戻る / 進む: 問題を切り替える (置いたパーツはそのまま残る)。
+// パーツを指で持ったまま別の指で押すと、持ったまま移れる (2026-12-11 ユーザー指示。⭕の丸を15問目へ運ぶとき)
 const prevBtn = document.getElementById("prev-btn");
 const nextBtn = document.getElementById("next-btn");
+// 「進む」は、いまの問題に正解するまで暗くして押せない (2026-12-16 ユーザー指示)。16問目の先は無いので、16問目でも押せない
+// (それまでは正解しなくても進めて、15問目からは16問目へも行けた)
+function refreshNextButton() {
+  nextBtn.disabled = currentQuestionIndex >= FINAL_INDEX || !isQuestionSolved(currentQuestionIndex);
+}
 function goToQuestion(i) {
-  // 16問目へは、15問目に正解していなくても「進む」で行ける (2026-11-27 ユーザー指示: 途中で16問目に気付いた人のため)
   if (i < 0 || i > FINAL_INDEX) return;
   startQuestion(i);
 }
-prevBtn.addEventListener("click", () => { playSound("click"); goToQuestion(currentQuestionIndex - 1); });
-nextBtn.addEventListener("click", () => { playSound("click"); goToQuestion(currentQuestionIndex + 1); });
+[[prevBtn, -1], [nextBtn, 1]].forEach(([btn, step]) => {
+  const go = () => {
+    if (btn.disabled) return; // パーツを持ったまま別の指で押したときは、押せないボタンでもここに来る
+    playSound("click");
+    goToQuestion(currentQuestionIndex + step);
+  };
+  let movedOnPress = false;
+  btn.addEventListener("pointerdown", (e) => {
+    movedOnPress = isHoldingPart(); // drag.js
+    if (movedOnPress) { e.preventDefault(); go(); } // 2本目の指では click が起きないので、触れた時点で移る
+  });
+  btn.addEventListener("click", () => {
+    if (movedOnPress) { movedOnPress = false; return; } // 触れた時点で移ってあるので、二重に移らない
+    go();
+  });
+});
 
-// 早押しボタン: 最初の1回で読み始め、そのあとは押すたびに出題を一時停止・再開する (石板・解答ゾーンは常に表示のまま)
+// 再生 / 一時停止ボタン: 最初の1回で読み始め、そのあとは押すたびに出題を一時停止・再開する (石板・解答ゾーンは常に表示のまま)
 function toggleBuzzer() {
   if (inTutorial() && !tutorialAllowsBuzzer()) return; // チュートリアルで、まだ押してほしいときではない
   if (onFinalPage()) return; // 16問目: 押しても反応しない
@@ -411,7 +444,9 @@ function toggleBuzzer() {
   if (pendingRead) { // 出題開始 (または続きから)。タイマーは問題文が出始めたときに動く (readFrom)
     const read = pendingRead;
     setWaitingForBuzzer(null);
+    if (currentRun) currentRun.playing = true;
     read();
+    refreshBuzzerIcon();
     return;
   }
   paused = !paused;
@@ -421,8 +456,7 @@ function toggleBuzzer() {
     if (paused) timerStop(i);
     else if (currentRun && currentRun.timing) timerRun(i);
   }
-  buzzerBtn.classList.toggle("is-pressed", paused);
-  buzzerBtn.setAttribute("aria-pressed", String(paused));
+  refreshBuzzerIcon();
 }
 
 // マウス/タッチは押した瞬間に反応。キーボード操作の click は detail === 0

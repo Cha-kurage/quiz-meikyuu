@@ -1,6 +1,19 @@
 /* ---------- 基本 ---------- */
 * { box-sizing: border-box; }
 
+/* PC とスマホで同じ字を出すために、BIZ UDGothic Regular (SIL Open Font License 1.1) の、ゲームで使う文字だけを同梱している。
+   どの端末でもこれを使う (2026-12-16 ユーザー指示。それまでは MS ゴシック / Osaka-Mono を優先していて、PC とスマホで書体が違った)。
+   全角は正方形、半角は半分の幅。assets/fonts/ は tools/make-font-subset.py で作る */
+@font-face {
+  font-family: "QuizMeikyuGothic";
+  src: url("../../assets/fonts/BIZUDGothic-Regular-subset.woff") format("woff");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  /* 矢印・図形・記号 (▶ ◀ ◯ など。U+2190〜2BFF) は、端末のフォントで出す (ボタンの ▶ の形を変えないため) */
+  unicode-range: U+0000-218F, U+2C00-10FFFF;
+}
+
 html, body {
   margin: 0;
   height: 100%;
@@ -11,8 +24,8 @@ html, body {
 body {
   /* 画面 (1600x900) の外側は黒く塗る (2026-11-27 ユーザー指示: スマホ横向きで左右にすき間ができ、木などが見えてしまうため) */
   background-color: #000;
-  /* 全体 MS ゴシック。Mac には入っていないので等幅の日本語フォントで代替 */
-  font-family: "MS Gothic", "ＭＳ ゴシック", "Osaka-Mono", "Osaka－等幅", "Hiragino Kaku Gothic ProN", "Yu Gothic", monospace;
+  /* 全体、同梱の QuizMeikyuGothic (上の @font-face)。後ろは、同梱していない字 (記号など) と、読み込めなかったとき用 */
+  font-family: "QuizMeikyuGothic", "Hiragino Kaku Gothic ProN", "Yu Gothic", monospace;
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -27,6 +40,7 @@ body {
   height: 900px;
   transform-origin: 0 0;
   touch-action: none;
+  -webkit-touch-callout: none; /* iPhone: パーツを長く押しても、画像の保存メニューを出さない (ドラッグが切れるので) */
   overflow: hidden; /* 画面からはみ出した木などは、外側に見せない */
   /* 仮の背景 (ダンジョンの石壁は素材が揃い次第差し替え)。もとは body の背景だった */
   background-color: #2b2622;
@@ -143,24 +157,34 @@ body {
   color: #d33;
 }
 
-/* ---------- 早押しボタン (出題ゾーンの下部中央) ---------- */
+/* ---------- 再生 / 一時停止ボタン (出題ゾーンの下部中央) ----------
+   ふだんは右向きの三角 (再生)。問題が流れている間 (押すと止まる間) は一時停止のマーク (quiz.js が is-playing を付ける) */
 #buzzer-btn {
   position: absolute;
-  left: 190px;  /* 出題ゾーン(left 40, w 520)の中央 */
-  top: 654px;   /* 出題ゾーン(top 110, h 670)の下端から 24px 上 */
-  width: 220px;
-  height: 102px;
+  left: 248px;  /* 出題ゾーン(left 40, w 520)の中央 */
+  top: 652px;   /* 出題ゾーン(top 110, h 670)の下端から 24px 上 */
+  width: 104px;
+  height: 104px;
   padding: 0;
-  border: 0;
-  background: transparent;
+  border: 5px solid #2b2622;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #f1d68c, #c9a24a);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, .35);
   cursor: pointer;
   transition: transform .09s ease-out;
 }
-#buzzer-btn img {
+#buzzer-btn svg {
+  display: block;
   width: 100%;
   height: 100%;
+  fill: #2b2622;
   pointer-events: none;
 }
+#buzzer-btn .icon-pause,
+#buzzer-btn.is-playing .icon-play,
+#buzzer-btn.demo-pause .icon-play { display: none; }
+#buzzer-btn.is-playing .icon-pause,
+#buzzer-btn.demo-pause .icon-pause { display: block; } /* demo-pause: チュートリアルで一時停止の見た目を見せる */
 /* 「ボタンを押して出題」の吹き出し (早押しボタンの真上。しっぽがボタンを指す) */
 #buzzer-hint {
   position: absolute;
@@ -194,8 +218,8 @@ body {
   50% { transform: translate(-50%, calc(-100% - 6px)); }
 }
 
-/* 押した瞬間だけ沈む。一時停止中でも見た目は元に戻す (is-pressed は付くが見た目には反映しない) */
-#buzzer-btn:active { transform: translateY(10px) scale(.95); }
+/* 押した瞬間だけ沈む */
+#buzzer-btn:active { transform: translateY(5px) scale(.95); }
 
 /* ---------- パーツ (ドラッグで移動) ---------- */
 /* パーツ層はステージ全面。座標(left/top)はパーツ中心のステージ座標 */
@@ -223,6 +247,8 @@ body {
 .part.returning { transition: left .2s ease-out, top .2s ease-out, width .2s ease-out, height .2s ease-out; }
 /* 背景に置いた大きな木: ふだんは石板・出題ゾーンの後ろ。ドラッグ中は drag.js が z-index を上げて前に出す */
 .part.bg { z-index: -1; }
+/* 画面の飾り (木・風・松明) は、答えに使う問題でだけ動かせる (drag.js が、ほかの問題では fixed-here を付ける) */
+.part.decor.fixed-here { cursor: default; }
 /* 解答済みの問題で凍結したパーツ: 動かせない・回転できない。使用済みで他の問題には出ない */
 .part.frozen { pointer-events: none; cursor: default; }
 .part.is-hidden { display: none; }
@@ -360,6 +386,9 @@ body {
   letter-spacing: .1em;
   cursor: pointer;
 }
+
+/* 「進む」は、いまの問題に正解するまで暗くする (quiz.js refreshNextButton) */
+.nav-btn:disabled { opacity: .35; filter: grayscale(1); cursor: default; }
 
 #prev-btn { left: 40px; }
 #next-btn { left: 1390px; }
@@ -560,7 +589,7 @@ body {
   -webkit-user-drag: none;
 }
 #volume-bell.taken { visibility: hidden; }
-#volume-bell.locked { cursor: default; } /* チュートリアル中・15問目の後は取り出せない */
+#volume-bell.locked { cursor: default; } /* ベルを答えに使わない問題では取り出せない */
 #volume-track {
   position: relative;
   width: 220px;
@@ -569,6 +598,10 @@ body {
   touch-action: none;
 }
 #volume-nose.taken { visibility: hidden; } /* 16問目で鼻を取り出した後 */
+/* スマホは画面が縮むので、鼻の上下の見えない所も触れるようにする (つまみは手前にある) */
+@media (pointer: coarse) {
+  #volume-track::before { content: ""; position: absolute; left: 0; right: 0; top: -22px; bottom: -22px; }
+}
 #volume-track.nose-takeable { cursor: grab; } /* 16問目は鼻を取り出せる */
 #volume-nose {
   width: 100%;
@@ -660,6 +693,18 @@ body {
   white-space: pre-line;
   cursor: default;
 }
+/* セリフの中の再生 / 一時停止ボタンの絵 */
+.tut-icon {
+  display: inline-block;
+  width: 40px;
+  height: 40px;
+  margin: 0 2px;
+  vertical-align: -11px;
+  border: 2px solid #2b2622;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #f1d68c, #c9a24a);
+}
+.tut-icon svg { display: block; width: 100%; height: 100%; fill: #2b2622; }
 /* ボタンは「次へ」だけ (「前へ」は 2026-11-20 に外した) */
 #tut-buttons { display: flex; }
 #tut-buttons button {

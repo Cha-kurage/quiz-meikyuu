@@ -37,7 +37,7 @@
   function applyVolume(v, { save = true } = {}) {
     volume = Math.round(Math.min(100, Math.max(0, v)));
     masterVolume = volume / 100; // sound.js
-    updateBgmVolume(); // sound.js (BGM は 80 で上限)
+    updateVolume(); // sound.js (鳴っている音にも反映。BGM は 80 で上限)
     const frac = volume / 100;
     knob.style.left = `${(KNOB_MIN + (KNOB_MAX - KNOB_MIN) * frac) * 100}%`;
     knob.setAttribute("aria-valuenow", String(volume));
@@ -103,8 +103,8 @@
     closeMenu();
     refreshVolumeBell(); // main.js
     refreshVolumeNose(); // main.js
-    // チュートリアル中・16問目は、ベルを取り出せない。16問目は鼻を取り出せる (drag.js)
-    document.getElementById("volume-bell").classList.toggle("locked", isTutorialLocked());
+    // ベルを取り出せるのは、ベルを答えに使う問題だけ。16問目は鼻を取り出せる (drag.js)
+    document.getElementById("volume-bell").classList.toggle("locked", !canTakeVolumeBell());
     refreshNoseTakeable();
     volumePanel.hidden = false;
     knob.focus({ preventScroll: true });
@@ -118,7 +118,6 @@
   window.isVolumeOpen = () => !volumePanel.hidden;
   window.getVolume = () => volume; // drag.js (鼻は音量 100 のときだけ取り出せる)
   window.closeVolume = closeVolume; // ベルを取り出したときに閉じる (drag.js)
-  const isTutorialLocked = () => inTutorial() || currentQuestionIndex === FINAL_INDEX;
 
   menuBtn.addEventListener("click", openMenu); // ボタンの音は sound.js
 

@@ -7,42 +7,39 @@ const PART_DIR = "assets/images/parts/";
 function row(y, files, { startX, pitch, size, rotate = 0 }) {
   return files.map((file, i) => ({ file, x: startX + pitch * i, y, size, rotate }));
 }
-// row で作った中の1つだけ、向きや大きさを変える
+// row で作った中の、指定した file のパーツだけ向きや大きさを変える (同じ file が複数あれば全部)
 function tweak(list, file, props) {
-  const p = list.find((q) => q.file === file);
-  Object.assign(p, props);
+  list.filter((q) => q.file === file).forEach((p) => Object.assign(p, props));
   return list;
 }
 
+// 文字は3行 x 10列。赤い文字もほかの文字と同じ大きさにして、そのぶん全体を少し小さくした (88 → 80。2026-12-11 ユーザー指示)
+const LETTERS = { startX: 50, pitch: 80, size: 80 };
+
 const PARTS_LAYOUT = [
-  // 1行目: きこのの９ィシテト
-  // 「り」があった場所に「９」(8問目。90度左に回して置き、元の向きに戻して答える) を置く (2026-11-20 ユーザー指示)
+  // 1行目: きこ999ィシテト湘
+  // 「の」と「９」は同じパーツ (2026-12-16 ユーザー指示)。90度左に回して置いてあり、そのままなら「の」(2・9問目)、
+  // ダブルクリックで元の向きに戻すと「９」(8問目)
   ...tweak(row(62, [
-    "hira_ki", "hira_ko", "hira_no", "hira_no", "digit_9",
-    "kata_small_i", "kata_shi", "kata_te", "kata_to",
-  ], { startX: 58, pitch: 88, size: 88 }), "digit_9", { rotate: 270 }),
+    "hira_ki", "hira_ko", "digit_9", "digit_9", "digit_9",
+    "kata_small_i", "kata_shi", "kata_te", "kata_to", "kanji_shou_2",
+  ], LETTERS), "digit_9", { rotate: 270 }),
 
-  // 2行目: ハヤラリルンンンン
-  ...row(148, [
+  // 2行目: ハヤラリルンンンン と回る矢印 (13問目ひまわりの「まわり」。「り」の代わり: 2026-11-20 ユーザー指示)
+  ...row(146, [
     "kata_ha", "kata_ya", "kata_ra", "kata_ri", "kata_ru",
-    "kata_n", "kata_n", "kata_n", "kata_n",
-  ], { startX: 58, pitch: 88, size: 88 }),
+    "kata_n", "kata_n", "kata_n", "kata_n", "illust_arrows",
+  ], LETTERS),
 
-  // 3行目: 乃小干令即湘9
-  // 3行目: 乃小干令即湘 と回る矢印 (13問目ひまわりの「まわり」。「り」の代わり: 2026-11-20 ユーザー指示)
-  ...row(234, [
-    "kanji_no", "kanji_shou", "kanji_kan", "kanji_rei",
-    "kanji_soku", "kanji_shou_2", "illust_arrows",
-  ], { startX: 58, pitch: 88, size: 88 }),
-
-  // 3行目右端: 小さめの記号 (赤の n, N, 、, ！ と、黒の ◯)。◯ は12問目ルパンの「゜」用 (仮素材。2026-11-17 に作成)
-  // 解答ゾーンに持っていくと大きくなる (「、」: 2026-11-20 / ほか: 2026-11-27 ユーザー指示。15問目「Quiz」の文字が小さすぎたので)
-  ...[
+  // 3行目: 乃小干令即 と、赤の n, N, 、, ！、黒の ◯。◯ は12問目ルパンの「゜」用なので小さめ (仮素材。2026-11-17 に作成)
+  // 赤い文字と ◯ は、解答ゾーンに持っていくと大きさが変わる (「、」: 2026-11-20 / ほか: 2026-11-27 ユーザー指示)
+  ...tweak([
     // i (！) と z (N) は大きすぎたので 85 に (2026-11-27 ユーザー指示)。12問目では◯は大きくしない (drag.js の ZONE_SIZE_BY_QUESTION)
     ["latin_n_lower", 110], ["latin_N", 85], ["punct_comma", 110], ["punct_exclam", 85], ["symbol_circle", 120],
-  ].reduce((list, [file, zoneSize]) => tweak(list, file, { zoneSize }), row(240, [
+  ].reduce((list, [file, zoneSize]) => tweak(list, file, { zoneSize }), row(230, [
+    "kanji_no", "kanji_shou", "kanji_kan", "kanji_rei", "kanji_soku",
     "latin_n_lower", "latin_N", "punct_comma", "punct_exclam", "symbol_circle",
-  ], { startX: 648, pitch: 38, size: 50 })),
+  ], LETTERS)), "symbol_circle", { size: 50 }),
 
   // 4行目: イラスト
   ...row(372, [

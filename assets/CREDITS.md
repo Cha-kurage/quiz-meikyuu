@@ -33,3 +33,10 @@
 | ゲーム音楽のダンジョン曲 (ファイル名 maou_game_dangeon02。曲ページは未確認) | assets/sounds/maou_game_dangeon02.mp3 | BGM (小さめの音量で繰り返し流す)。ユーザーが選んで用意 (2026-12-11) |
 
 - 以前の候補 (使っていない): ikeさんチャンネル「abc 2nd Round」(https://www.youtube.com/watch?v=Et8TXjS5H1s)。非営利のクイズイベント以外で使えるかが分からなかった。
+
+## フォント
+PC とスマホで同じ字を出すために、ゲーム全体のフォントを同梱している (2026-12-12 に追加。2026-12-16 から全端末で使う)。
+
+| 素材名 | ファイル | 配布元 | ライセンス | 用途 |
+| --- | --- | --- | --- | --- |
+| BIZ UDGothic Regular (Version 1.05) から、ゲームで使う文字だけを取り出したもの | assets/fonts/BIZUDGothic-Regular-subset.woff | Morisawa Inc. の BIZ UD フォント (https://github.com/googlefonts/morisawa-biz-ud-gothic)。Copyright 2022 The BIZ UDGothic Project Authors | SIL Open Font License 1.1 (https://scripts.sil.org/OFL)。再配布・同梱は可。フォントの中に著作権とライセンスの表記を残してある | ゲーム全体の文字 (src/css/style.css の @font-face)。作り方: tools/make-font-subset.py |
