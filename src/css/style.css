@@ -133,29 +133,52 @@ body {
   text-align: center;
 }
 
-/* カウントダウン / 答え (問題文の下、早押しボタンの上) */
+/* 問題文の下: 点 → 天狗のヒント → … → 答え (quiz.js)。
+   出ている間は、問題文を小さくして場所を空ける (5文字ずつの改行は変えない) */
 #question-status {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: 16px;
+  right: 16px;
   top: 422px;
-  text-align: center;
+  font-size: 20px;
+  line-height: 1.3;
+  text-align: left;
+  line-break: strict;
+  word-break: auto-phrase; /* 対応しているブラウザでは、言葉の切れ目で折り返す */
 }
-.q-countdown {
-  font-size: 120px;
-  line-height: 1;
-  color: #d33;
+#question-zone.hinting #question-text { font-size: 64px; }
+#question-zone.hinting #question-status { top: 330px; } /* 小さくした問題文 (3行) のすぐ下 */
+/* なめらかに縮めるのは、読んでいる途中だけ (ほかの問題から戻ったときは、最初から小さく出す) */
+#question-zone.shrinking #question-text { transition: font-size .5s; }
+#question-zone.shrinking #question-status { transition: top .5s; }
+/* 「天狗「」の分だけ、2行目からを下げる */
+.q-hint {
+  padding-left: 3em;
+  text-indent: -3em;
+  margin-bottom: 3px;
 }
-.q-answer-label {
-  font-size: 30px;
-  color: #777;
-}
+.q-hint.fresh { animation: q-hint-in .25s ease-out; }
+@keyframes q-hint-in { from { opacity: 0; } }
+.q-hint span { text-indent: 0; }
 .q-answer {
-  margin-top: 4px;
-  font-size: 76px;
-  line-height: 1.2;
   color: #d33;
+  font-size: 1.5em;
+  font-weight: bold;
+  line-height: 1.2;
 }
+.q-reading { display: inline-block; color: #d33; }
+.q-tail { display: inline-block; }
+.q-dots {
+  display: flex;
+  gap: 14px;
+  height: 1.3em;
+  align-items: center;
+  padding-left: 6px;
+}
+.q-dots span { width: 9px; height: 9px; border-radius: 50%; background: #222; }
+.q-dots span.gone { visibility: hidden; }
+/* ヒントが出ている間は、早押しボタンの上の吹き出しは出さない (重なるので) */
+#question-zone.hinting ~ #buzzer-hint { display: none; }
 
 /* ---------- 再生 / 一時停止ボタン (出題ゾーンの下部中央) ----------
    ふだんは右向きの三角 (再生)。問題が流れている間 (押すと止まる間) は一時停止のマーク (quiz.js が is-playing を付ける) */
@@ -471,59 +494,6 @@ body {
 .part.final-part.in-ask,
 .part.final-part.in-nose { display: none; }
 
-/* ---------- 本編の答え: 偽天狗が早押しボタンの横に出て「答えは / ○○ / である」と言う (quiz.js) ---------- */
-#answer-tengu {
-  position: absolute;
-  inset: 0;
-  z-index: 9000; /* パーツより手前、「これで回答」(10000) より後ろ */
-  pointer-events: none;
-}
-#answer-tengu[hidden] { display: none; }
-/* 偽天狗のパーツをまだ取り出していないときは、この天狗の絵を掴める (drag.js) */
-#answer-tengu.takeable img { pointer-events: auto; cursor: grab; touch-action: none; }
-/* 偽天狗をパーツとして取り出した後は、天狗の絵は出さず、吹き出しだけで答えを言う (2026-11-27 ユーザー指示) */
-#answer-tengu.no-tengu img { visibility: hidden; }
-/* 2026-11-27 ユーザー指示: 天狗は早押しボタンの左 (面が右を向いているので)、吹き出しはその右でしっぽは左向き */
-#answer-tengu img {
-  position: absolute;
-  left: 52px;
-  top: 490px; /* 天狗の口 (絵の上から約70%。2026-11-27 の面の絵) が吹き出しのしっぽと同じ高さになるように (2026-11-24 ユーザー指示) */
-  height: 175px;
-  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .5));
-}
-#answer-tengu .at-bubble {
-  position: absolute;
-  left: 210px; /* 天狗のほうに左端をそろえ、長い答えは右へ伸ばす */
-  top: 528px; /* 問題文 (3行) の下から早押しボタンの上まで。答えの文字が出ていた所 */
-  min-width: 260px;
-  max-width: 340px; /* 出題ゾーンの右端 (560) まで。入りきらないふりがなは次の行へ */
-  padding: 6px 18px;
-  border: 3px solid #333;
-  border-radius: 20px;
-  background: #fff;
-  color: #222;
-  font-size: 24px;
-  line-height: 1.2;
-  text-align: center;
-}
-#answer-tengu .at-bubble::before,
-#answer-tengu .at-bubble::after { content: ""; position: absolute; border-style: solid; border-color: transparent; }
-/* しっぽは左 (天狗の口) を指す。上からの位置で決めるので、ふりがなが2行になっても天狗の口の高さのまま */
-#answer-tengu .at-bubble::before { left: -22px; top: 73px; border-width: 12px 22px 12px 0; border-right-color: #333; }
-#answer-tengu .at-bubble::after { left: -17px; top: 76px; border-width: 9px 18px 9px 0; border-right-color: #fff; }
-#answer-tengu .tut-answer { color: #e02020; font-size: 1.5em; font-weight: bold; line-height: 1.15; white-space: nowrap; }
-/* ふりがな「（こぶし）」: 答えの後ろに続けて、少し小さめの赤字。入りきらないときは丸ごと次の行へ */
-#answer-tengu .tut-reading,
-#tut-text .tut-reading { display: inline-block; color: #e02020; font-weight: bold; white-space: nowrap; }
-#answer-tengu .tut-reading { font-size: 1.05em; }
-/* 天狗が答えを言っている間は、早押しボタンの上の吹き出しは出さない (重なるので) */
-#stage.answer-told #buzzer-hint { display: none; }
-#answer-tengu.pop { animation: tengu-pop .35s ease-out; }
-@keyframes tengu-pop {
-  from { opacity: 0; transform: translateY(16px); }
-  to { opacity: 1; transform: none; }
-}
-
 /* ---------- 15問目: 正解の⭕から取り出す丸 (Quiz の Q) ---------- */
 /* 解答済みの問題の⭕は、まだ取り出していなければ掴める */
 #answer-mark.grabbable { pointer-events: auto; cursor: grab; touch-action: none; }
@@ -681,7 +651,6 @@ body {
   bottom: 0;
   height: 214px;
   transform-origin: 50% 100%;
-  transition: left .6s ease-in-out, bottom .6s ease-in-out, height .6s ease-in-out;
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .5));
   pointer-events: none;
   user-select: none;
@@ -755,31 +724,6 @@ body {
 #tut-buttons #tut-next { min-width: 128px; background: #c9a24a; color: #2b2622; }
 #tut-buttons button:disabled { opacity: .45; cursor: default; }
 #tut-buttons #tut-next:disabled { opacity: .7; background: #e8dcbc; }
-/* 例題の答え: 偽天狗が早押しボタンの横へ移動し、答えが出る位置あたりで「答えは 富士山 である」と言う (tutorial.js) */
-#tutorial.reveal #tut-tengu { left: 52px; bottom: 263px; height: 175px; } /* 早押しボタンの左 (2026-11-27) */ /* 天狗の口が吹き出しのしっぽと同じ高さ (2026-11-24) */
-#tutorial.reveal #tut-bubble {
-  left: 210px; /* 天狗の右 (2026-11-27) */
-  right: auto;
-  top: 455px; /* 出題ゾーンで答えが出る位置 (#question-status) あたり。早押しボタンに被らない高さ */
-  bottom: auto;
-  width: auto;
-  min-width: 290px;
-  max-width: 340px;
-  min-height: 0;
-  justify-content: center;
-  padding: 16px 20px;
-}
-#tutorial.reveal #tut-text { flex: none; font-size: 32px; line-height: 1.25; text-align: center; white-space: normal; }
-/* 「答えは / 富士山 / である」の答えの部分: 少し大きめの赤字 */
-#tut-text .tut-answer { display: inline; color: #e02020; font-size: 1.5em; font-weight: bold; line-height: 1.2; white-space: nowrap; }
-#tut-text .tut-reading { font-size: 1.05em; }
-#tutorial.reveal #tut-buttons { display: none; }
-/* しっぽは左 (天狗のほう) を指す (2026-11-27 に左右反転) */
-#tutorial.reveal #tut-bubble::before { left: -22px; right: auto; top: auto; bottom: 34px; border-width: 12px 22px 12px 0; border-color: transparent #333 transparent transparent; }
-#tutorial.reveal #tut-bubble::after { left: -17px; right: auto; top: auto; bottom: 37px; border-width: 9px 18px 9px 0; border-color: transparent #fff transparent transparent; }
-/* 天狗が移動している間は、吹き出しを出さない */
-#tutorial.moving #tut-bubble { visibility: hidden; }
-
 /* 「もう一度チュートリアルを見るか？」(メニューの「説明をもう一度見る」): はい / いいえ で答える */
 #tut-buttons #tut-yes,
 #tut-buttons #tut-no { min-width: 110px; }

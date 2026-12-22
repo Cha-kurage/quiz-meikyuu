@@ -1,22 +1,25 @@
 // 出題フロー: (早押しボタンを押すまで待つ) → 少し待って出題音 → 少し待って、タイマー開始と同時に問題文を1文字ずつ
-//   → 5秒カウントダウン → 答え。答えは出題ゾーンに文字では出さず、偽天狗が早押しボタンの横に来て言う
-//   (本編は #answer-tengu。例題は tutorial.js が天狗を動かして言う)。
-// 1〜15問目に正解すると、読んでいる途中でも止めて、問題文を全部出す。天狗 (と答え) は出さない。
-// 天狗がもう答えを言っていたときも、正解したら天狗は消える (2026-11-24 ユーザー指示)。
-// 正解済みの問題でボタンを押すと、問題文だけを最初から読み直す (カウントダウンは無し: 2026-11-20)。
+//   → 小さい点が1つずつ消える → 天狗のヒント → (点 → ヒントをくり返す) → 点 → 答え。
+//   ヒントも答えも、問題文の下に文字で出す (2026-12-22 ユーザー指示。偽天狗の面が出て答えを言うのはやめた)。例題も同じ形。
+// 1〜15問目に正解すると、読んでいる途中でも止めて、問題文を全部出す。
+// そのとき出ていたヒントと答えは、そのまま残す (2026-12-22 ユーザー指示)。まだ出ていない分は出さない。
+// 正解済みの問題でボタンを押すと、問題文だけを最初から読み直す (ヒントと答えは、出ていたまま)。
 // 15問目に正解すると16問目 (最終問題) へ。16問目は白紙で、早押しボタンは押しても反応しない。
 // 出題ゾーンの上には、いまの問題番号を小さく常に出しておく。
 // 読み上げの進み具合は問題ごとに覚えておき、戻る/進むで戻ってきたら、そこまでを表示する。
 // 問題ごとのタイマー: 問題文が出始めたときから動き、早押しボタンで止まる / もう一度押すと再開。
-// 正解したら、そのときのタイマーの値を記録する (solveTimes)。ほかの問題へ移っている間は止まる。
+// 天狗の答えが出た時点でもタイマーは止まり、その後は動かない (2026-12-22 ユーザー指示)。
+// 正解したら、そのときのタイマーの値を記録する (solveTimes)。答えが出た後に正解した問題は、答えが出たときの時間になる。
+// ほかの問題へ移っている間は止まる。
 // 問題を開いた直後は読み始めず、ボタンの上に「ボタンを押して出題」の吹き出しを出して待つ。
 // 押すと読み始め、そのあとは押すたびに一時停止 / 続きから再開する。
 // このボタン (コードでは buzzer) は、押すと始まるときは再生 (▶)、押すと止まるときは一時停止 (⏸) の見た目 (2026-12-11 ユーザー指示)。
 
 const CHARS_PER_LINE = 5;
 const CHAR_INTERVAL_MS = 180;
-const AFTER_TEXT_MS = 500;
-const COUNTDOWN_SECONDS = 5;
+const AFTER_TEXT_MS = 820;       // 字の間隔と合わせて、全部出てから約1秒で点が出る (問題文が縮み始める)
+const DOT_COUNT = 5;           // ヒントや答えの前に出る点の数
+const DOT_INTERVAL_MS = 1000;  // 点が1つ消える間隔
 // ボタンを押す → 少し待つ → 出題音 → 少し待つ → タイマー開始と同時に問題文 (2026-11-20 ユーザー指示)
 const BUZZER_TO_SOUND_MS = 700;  // 早押しボタンの音 (約1.1秒) と出題音が重なりすぎないように
 const SOUND_TO_TEXT_MS = 1500;   // 出題音 (約1.7秒) がほぼ鳴り終わってから問題文を出す
@@ -96,7 +99,8 @@ function timerOf(index) {
 }
 function timerRun(index) {
   const t = timerOf(index);
-  if (t.since === null && !(index in solveTimes)) t.since = performance.now();
+  // 正解済みの問題と、答えが出た問題は、もう動かさない
+  if (t.since === null && !(index in solveTimes) && !progressOf(index).answered) t.since = performance.now();
 }
 function timerStop(index) {
   const t = timerOf(index);
@@ -132,11 +136,12 @@ document.addEventListener("question:solved", (e) => {
   const i = e.detail.index;
   timerStop(i);
   solveTimes[i] = timerValue(i);
-  // 1〜15問目: 問題文を全部出したことにする (読んでいる途中でも止める)。天狗 (と答え) は消す。
+  // 1〜15問目: 問題文を全部出したことにする (読んでいる途中でも止める)。出ていたヒントと答えはそのまま (点は消す)。
   // 表示中の問題なら開き直して出し直す (ボタンを押すと問題文を読み直す、も startQuestion が用意する)
   if (i >= 0 && i <= LAST_QUESTION_INDEX) {
     const pr = progressOf(i);
-    Object.assign(pr, { started: true, chars: [...QUESTIONS[i].text].length, textDone: true, countdown: null });
+    const shrunk = pr.hints > 0 || pr.answered || pr.dots !== null;
+    Object.assign(pr, { started: true, chars: [...QUESTIONS[i].text].length, textDone: true, dots: null, shrunk });
     if (i === currentQuestionIndex) startQuestion(i);
   } else if (i === currentQuestionIndex && !(currentRun && currentRun.busy)) {
     armReread(i, currentRun, currentRunId);
@@ -167,13 +172,12 @@ function setWaitingForBuzzer(read, label = "ボタンを押して出題") {
   refreshBuzzerIcon();
 }
 
-// 流れている (押すと止まる) 間は ⏸、それ以外は ▶。
-// 答えまで読み終えても、タイマーが動いている間は ⏸ (押すとタイマーが止まる)
+// 流れている (押すと止まる) 間は ⏸、それ以外は ▶。読み終えた問題 (正解済み・答えが出た) は「▶ もう一度聞く」
 function refreshBuzzerIcon() {
   const playing = !!currentRun && !!currentRun.playing && !pendingRead && !paused;
-  // 正解済みの問題 (1〜15問目) で、押すと問題文を最初からもう一度読むときは「▶ もう一度聞く」(2026-12-22 ユーザー指示)
+  // 1〜15問目で、押すと問題文を最初からもう一度読むときは「▶ もう一度聞く」(2026-12-22 ユーザー指示)
   const replay = !!pendingRead && currentQuestionIndex >= 0 && currentQuestionIndex <= LAST_QUESTION_INDEX
-    && isQuestionSolved(currentQuestionIndex);
+    && isReadOut(currentQuestionIndex);
   buzzerBtn.classList.toggle("is-playing", playing);
   buzzerBtn.classList.toggle("replay", replay);
   buzzerBtn.setAttribute("aria-label", playing ? "問題を一時停止" : replay ? "もう一度聞く" : "問題を再生");
@@ -184,31 +188,49 @@ function readingLabel(q) {
   return q.reading ? `（${q.reading}）` : "";
 }
 
-// ---- 答えを言う偽天狗 (本編) ----
-// カウントダウンが終わると、早押しボタンの横に偽天狗が出て「答えは / ○○ / である」と言う。
-// その問題に正解するまで出たまま (ほかの問題へ移って戻ってきても出ている)。正解すると消える
-const answerTengu = document.getElementById("answer-tengu");
-function showAnswerTengu(q, { pop = false } = {}) {
-  answerTengu.querySelector(".tut-answer").textContent = q.answer;
-  answerTengu.querySelector(".tut-reading").textContent = readingLabel(q); // 漢字の答えは「（ふりがな）」も
-  answerTengu.hidden = false;
-  answerTengu.classList.toggle("pop", pop);
-  refreshAnswerTengu();
-  stage.classList.add("answer-told");
+// ---- 問題文の下: 点 → ヒント → … → 答え ----
+// 何か出ている間は #question-zone に hinting を付けて、問題文を小さくし、下に場所を空ける (CSS)
+const questionZone = document.getElementById("question-zone");
+function clearStatus() {
+  statusEl.innerHTML = "";
+  questionZone.classList.remove("hinting", "shrinking");
 }
-// 偽天狗のパーツをまだ取り出していなければ、天狗が答えを言い、その天狗をドラッグして取り出せる (drag.js)。
-// 取り出した後 (どこから取り出しても) は、天狗の絵は出さず、吹き出しだけ (2026-11-27 ユーザー指示)。
-// 取り出した偽天狗が元に戻ったとき (石板にも解答ゾーンにも置かずに放した) は、また天狗が出る
-function refreshAnswerTengu() {
-  const tenguPart = document.querySelector(".part.nise-tengu");
-  const atHome = !tenguPart || tenguPart.classList.contains("in-ask");
-  answerTengu.classList.toggle("no-tengu", !atHome);
-  answerTengu.classList.toggle("takeable", atHome && !!tenguPart && !isQuestionSolved(FINAL_INDEX));
+function appendStatus(className) {
+  questionZone.classList.add("hinting");
+  const el = document.createElement("div");
+  el.className = className;
+  statusEl.appendChild(el);
+  return el;
 }
-function hideAnswerTengu() {
-  answerTengu.hidden = true;
-  stage.classList.remove("answer-told");
-  answerTengu.classList.remove("pop");
+function removeDots() {
+  const el = statusEl.querySelector(".q-dots");
+  if (el) el.remove();
+}
+function showDots(n) { // 残り n 個。消えた点の場所は空けたまま
+  let el = statusEl.querySelector(".q-dots");
+  if (!el) {
+    el = appendStatus("q-dots");
+    for (let i = 0; i < DOT_COUNT; i++) el.appendChild(document.createElement("span"));
+  }
+  [...el.children].forEach((dot, i) => dot.classList.toggle("gone", i >= n));
+}
+// fresh: 読んでいる途中に新しく出す行 (ふわっと出す)。出し直すときは付けない
+function addHint(text, fresh) { // 点のあった場所に出す
+  removeDots();
+  appendStatus(fresh ? "q-hint fresh" : "q-hint").textContent = `天狗「${text}」`;
+}
+function addAnswer(q, fresh) {
+  removeDots();
+  const answer = document.createElement("span");
+  answer.className = "q-answer";
+  answer.textContent = q.answer;
+  const reading = document.createElement("span");
+  reading.className = "q-reading";
+  reading.textContent = readingLabel(q); // 漢字の答えは「（ふりがな）」も
+  const tail = document.createElement("span");
+  tail.className = "q-tail";
+  tail.textContent = "であるぞ。」"; // 途中で折り返さない
+  appendStatus(fresh ? "q-hint fresh" : "q-hint").append("天狗「残念じゃったの。", document.createElement("br"), "答えは、", answer, reading, tail);
 }
 
 // 出題音。例題は1重、1問目は「デデン！デデン！」と2回続けて、ほかは2重 (重ねて鳴らす)。
@@ -225,15 +247,20 @@ function playStartSound(index) {
 //   started  : 読み始めたか (出題音は最初の1回だけ)
 //   chars    : 表示し終えた問題文の文字数
 //   textDone : 問題文のあとの間 (AFTER_TEXT_MS) まで終えたか
-//   countdown: 表示中のカウントダウンの数字 (カウントダウン中でなければ null)
+//   dots     : 残っている点の数 (点が出ていなければ null)
+//   hints    : 出し終えたヒントの数
 //   answered : 答えまで表示したか
+//   shrunk   : 正解したとき、問題文が小さくなっていたか
 const readProgress = {};
 function progressOf(index) {
   if (!readProgress[index]) {
-    readProgress[index] = { started: false, chars: 0, textDone: false, countdown: null, answered: false };
+    readProgress[index] = { started: false, chars: 0, textDone: false, dots: null, hints: 0, answered: false };
   }
   return readProgress[index];
 }
+
+// 出し終えた問題 (正解済み、または天狗の答えが出た)。ボタンを押すと問題文だけを読み直す
+const isReadOut = (index) => isQuestionSolved(index) || progressOf(index).answered;
 
 // 問題文の i 文字目 (0 始まり) を追加する。5文字ごとに改行
 function appendChar(ch, i) {
@@ -249,28 +276,18 @@ function appendChar(ch, i) {
   lineEl.appendChild(span);
 }
 
-function showCountdown(n) {
-  statusEl.innerHTML = `<div class="q-countdown">${n}</div>`;
-}
-
-// 答え: 出題ゾーンには文字で出さず、偽天狗が言う (例題は tutorial.js、本編は #answer-tengu。正解済みなら出さない)
-function showAnswer(q, index, { pop = false } = {}) {
-  statusEl.innerHTML = "";
-  if (q === EXAMPLE_QUESTION || isQuestionSolved(index)) return; // 正解済みの問題では出さない
-  showAnswerTengu(q, { pop });
-}
-
 // 覚えている進み具合のところまでを、一度に表示する
-function renderProgress(q, pr, index) {
+function renderProgress(q, pr) {
   textEl.innerHTML = "";
-  statusEl.innerHTML = "";
-  hideAnswerTengu();
+  clearStatus();
   [...q.text].slice(0, pr.chars).forEach((ch, i) => appendChar(ch, i));
-  if (pr.answered) showAnswer(q, index);
-  else if (pr.countdown !== null && !isQuestionSolved(index)) showCountdown(pr.countdown);
+  (q.hints || []).slice(0, pr.hints).forEach((text) => addHint(text));
+  if (pr.answered) addAnswer(q);
+  else if (pr.dots !== null) showDots(pr.dots);
+  else if (pr.shrunk) questionZone.classList.add("hinting"); // ヒントが出る前の点の間に正解したとき
 }
 
-// 正解済みの問題でボタンを押したとき: 問題文だけを最初から読み直す (カウントダウン・答えは無し。タイマーも動かない)
+// 出し終えた問題でボタンを押したとき: 問題文だけを最初から読み直す (ヒント・答えは無し。タイマーも動かない)
 async function rereadText(q, index, run, stale) {
   const wait = run.wait;
   await wait(BUZZER_TO_SOUND_MS);
@@ -278,8 +295,7 @@ async function rereadText(q, index, run, stale) {
   const extra = playStartSound(index);
   await wait(SOUND_TO_TEXT_MS + extra);
   if (stale()) return;
-  textEl.innerHTML = "";
-  statusEl.innerHTML = "";
+  textEl.innerHTML = ""; // 読み直すのは問題文だけ。下のヒントと答えは出したまま
   const chars = [...q.text];
   for (let i = 0; i < chars.length; i++) {
     appendChar(chars[i], i);
@@ -299,7 +315,7 @@ function armReread(index, run, runId) {
   setWaitingForBuzzer(() => rereadText(questionAt(index), index, run, stale), null);
 }
 
-// 読み上げ中 (run.busy) に正解したら、問題文を最後まで読んだところで止める (カウントダウン・答えは無し)
+// 読み上げ中 (run.busy) に正解したら、問題文を最後まで読んだところで止める (ヒント・答えは無し)
 async function readFrom(q, index, pr, run, stale) {
   run.busy = true;
   const runId = currentRunId;
@@ -307,7 +323,7 @@ async function readFrom(q, index, pr, run, stale) {
     await readFromInner(q, index, pr, run, stale);
   } finally {
     run.busy = false;
-    if (!stale() && isQuestionSolved(index)) armReread(index, run, runId);
+    if (!stale() && isReadOut(index)) armReread(index, run, runId);
   }
 }
 
@@ -343,24 +359,33 @@ async function readFromInner(q, index, pr, run, stale) {
     pr.textDone = true;
   }
 
-  // 3. 答えまでのカウントダウン (途中で離れていたら、その数字から)。正解済みならここまで
-  for (let n = pr.countdown ?? COUNTDOWN_SECONDS; n >= 1; n--) {
-    if (isQuestionSolved(index)) { statusEl.innerHTML = ""; return; }
-    pr.countdown = n;
-    showCountdown(n);
-    await wait(1000);
-    if (stale()) return;
+  // 3. 点が1つずつ消えて、ヒントが1つ出る、をくり返す (途中で離れていたら、その続きから)。正解済みならここまで
+  const hints = q.hints || [];
+  questionZone.classList.add("shrinking"); // 最初の点が出るとき、問題文をなめらかに縮める (CSS)
+  for (;;) {
+    for (let n = pr.dots ?? DOT_COUNT; n >= 1; n--) {
+      if (isQuestionSolved(index)) { removeDots(); return; }
+      pr.dots = n;
+      showDots(n);
+      await wait(DOT_INTERVAL_MS);
+      if (stale()) return;
+    }
+    if (isQuestionSolved(index)) { removeDots(); return; }
+    pr.dots = null;
+    if (pr.hints >= hints.length) break; // 全部のヒントの後の点が消えたら、答え
+    addHint(hints[pr.hints], true);
+    pr.hints++;
   }
-  if (isQuestionSolved(index)) { statusEl.innerHTML = ""; return; }
 
-  // 4. 答え (例題は、偽天狗が早押しボタンの横に来て言う: tutorial.js)
-  pr.countdown = null;
+  // 4. 答え。出た時点でタイマーを止める (クリアの時間もこの値になる)
+  timerStop(index);
   pr.answered = true;
-  showAnswer(q, index, { pop: true });
+  addAnswer(q, true);
+  renderTimer();
   if (index === TUTORIAL_INDEX) {
     run.playing = false; // 例題はタイマーを出さないので、読み終えたら ▶ に戻す
     refreshBuzzerIcon();
-    document.dispatchEvent(new CustomEvent("tutorial:answer", { detail: { answer: q.answer, reading: readingLabel(q) } }));
+    document.dispatchEvent(new CustomEvent("tutorial:answer")); // tutorial.js が次のセリフへ進める
   }
 }
 
@@ -384,21 +409,16 @@ function startQuestion(index) {
 
   // 前に見たところまでを表示する
   const pr = progressOf(index);
-  renderProgress(q, pr, index);
+  renderProgress(q, pr);
 
   renderTimer();
   if (index === FINAL_INDEX) { // 16問目: 問題は出ない。早押しボタンは押しても反応しない
     setWaitingForBuzzer(null);
     return;
   }
-  // 正解済みの問題: 吹き出しは出さないが、ボタンを押すと問題文だけを最初から読み直す
-  if (isQuestionSolved(index)) {
+  // 正解済みの問題と、答えが出た問題: 吹き出しは出さないが、ボタンを押すと問題文だけを最初から読み直す
+  if (isReadOut(index)) {
     setWaitingForBuzzer(() => rereadText(q, index, run, stale), null);
-    return;
-  }
-  // 答えまで出し終えた未解答の問題: 読むものは無いが、ボタンを押すとタイマーが続きから動く
-  if (pr.answered) {
-    setWaitingForBuzzer(() => { run.timing = true; timerRun(index); }, "ボタンを押して続きから");
     return;
   }
 

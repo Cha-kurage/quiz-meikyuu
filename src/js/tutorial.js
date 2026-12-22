@@ -18,8 +18,7 @@
   const TYPE_MS = 35;        // 1文字ずつ出す間隔 (しゃべっている感じ)
   const AUTO_NEXT_MS = 700;  // 操作ができてから次のセリフへ進むまで
   const CHECK_MS = 150;      // 操作ができたかを見に行く間隔
-  const MOVE_MS = 650;       // 偽天狗が早押しボタンの横へ行く / 戻る時間 (CSS の transition より少し長く)
-  const REVEAL_HOLD_MS = 2200; // 「答えは 〜 である」を言い終えてから戻るまで
+  const REVEAL_HOLD_MS = 2200; // 例題の答えが出てから次のセリフへ進むまで
 
   const part = (file) => document.querySelector(`.part.tut-part[data-file="${file}"]`);
   const pos = (el) => ({ x: parseFloat(el.style.left), y: parseFloat(el.style.top) });
@@ -31,7 +30,7 @@
   const CONDITIONS = {
     volumeOpened: () => volumeOpenedSinceStep || isVolumeOpen(),
     volumeClosed: () => !isVolumeOpen(),
-    revealed: () => revealDone, // 偽天狗が例題の答えを言い終えて戻ってきた
+    revealed: () => revealDone, // 例題の答えが出て、少したった
     fuPlaced: () => inZone(part("tut_fu")),
     shiPlaced: () => {
       const fu = part("tut_fu"), plus = part("tut_plus"), bar = part("tut_bar");
@@ -67,8 +66,8 @@
     { text: "問題文の下の ▶ を押せば、問題文が再生される", focus: ["#buzzer-btn"] },
     { text: "再生中はボタンが ⏸ に変わる。⏸ を押せば問題文は停止するのだ。\nもう一度 ▶ を押せば、続きから再生される", focus: ["#buzzer-btn"], demoPause: true },
     { text: "これは解答ゾーンという。この中にイラストや文字を並べて\nクイズの答えを作れば、それが君たちの回答となる", focus: ["#answer-zone"] },
-    { text: "問題文を止めずにしばらく待てば、\n私がクイズの答えを教えてやろう" },
-    // 答えが出たら、偽天狗が早押しボタンの横へ行って答えを言い、戻ってきて次のセリフ「見たであろう」へ (reveal)
+    { text: "問題文を止めずにしばらく待てば、\n私がヒントを授け、最後には答えを教えてやろう" },
+    // 出題ゾーンにヒントと答えが出たら、少し読ませてから次のセリフ「見たであろう」へ (reveal)
     { text: "疑うならば、例題を見てみるがよい。▶ を押せば問題が流れる。\n押したら、そのまま答えが出るまで待つのだ", focus: ["#buzzer-btn"], waitFor: "revealed", buzzer: true },
     { text: "見たであろう。石板には、答えとなるパーツが置いてある。今回は\n「富」「＋」「ー」「山」の4つを解答ゾーンに置いて回答すれば正解となる", focus: TUT_PARTS },
     { text: "ただし、正しい配置で回答せねば不正解となる。心してかかるのだ" },
@@ -122,33 +121,24 @@
   }
 
   // セリフを1文字ずつ出す。出している間は天狗が揺れる。
-  // content は文字列か、区切りの配列 [{ text, cls }] (区切りごとに1行。cls で見た目を変える: 例題の答え)
-  let typingSegs = [];
+  let typing = null; // 出している途中のセリフ
   function typeText(content, onDone) {
     clearInterval(typingTimer);
     textEl.innerHTML = "";
     typedAll = false;
     tengu.classList.add("talking");
-    const multi = typeof content !== "string";
-    typingSegs = (multi ? content : [{ text: content }]).map((seg) => {
-      const el = document.createElement(multi ? "div" : "span");
-      if (seg.cls) el.className = seg.cls;
-      textEl.appendChild(el);
-      return { el, chars: [...seg.text], shown: 0 };
-    });
-    let k = 0;
+    const el = textEl.appendChild(document.createElement("span"));
+    typing = { el, chars: [...content], shown: 0 };
     typingTimer = setInterval(() => {
-      while (k < typingSegs.length && typingSegs[k].shown >= typingSegs[k].chars.length) k++;
-      if (k >= typingSegs.length) { finishTyping(); return; }
-      const seg = typingSegs[k];
-      seg.el.appendChild(charNode(seg.chars[seg.shown++]));
+      if (typing.shown >= typing.chars.length) { finishTyping(); return; }
+      el.appendChild(charNode(typing.chars[typing.shown++]));
     }, TYPE_MS);
     typingDone = onDone || null;
   }
   let typingDone = null;
   function finishTyping() {
     clearInterval(typingTimer);
-    typingSegs.forEach((seg) => { seg.el.replaceChildren(...seg.chars.map(charNode)); seg.shown = seg.chars.length; });
+    if (typing) { typing.el.replaceChildren(...typing.chars.map(charNode)); typing.shown = typing.chars.length; }
     typedAll = true;
     tengu.classList.remove("talking");
     const done = typingDone;
@@ -186,39 +176,25 @@
   const canMove = (el) => active && ((el.classList.contains("tut-part") && (STEPS[stepIndex].movable || []).includes(el.dataset.file)) ||
     (replay && el.classList.contains("final-part"))); // もう一度見ているときは、取り出した天狗・鼻も動かせる
 
-  // ---- 例題の答え: 偽天狗が早押しボタンの横へ行って「答えは 〜 である」と言い、戻ってきて「見たであろう」へ ----
-  let revealTimers = [];
+  // ---- 例題の答えが出題ゾーンに出たら (quiz.js)、少し読ませてから「見たであろう」へ ----
+  let revealTimer = null;
   let revealing = false;
   function clearReveal() {
-    revealTimers.forEach(clearTimeout);
-    revealTimers = [];
+    clearTimeout(revealTimer);
     revealing = false;
-    root.classList.remove("reveal", "moving");
   }
-  const later = (fn, ms) => revealTimers.push(setTimeout(fn, ms));
 
-  function reveal(answer, reading) {
+  function reveal() {
     if (!active || STEPS[stepIndex].waitFor !== "revealed" || revealing) return;
     revealing = true;
     clearFocus();
-    root.classList.add("reveal", "moving"); // 移動中は吹き出しを隠す
-    later(() => {
-      root.classList.remove("moving");
-      // 「答えは / (答え: 大きめの赤字)（ふりがな） / である」の3行。ふりがなは答えと同じ行に続ける (CSS)
-      typeText([{ text: "答えは" }, { text: answer, cls: "tut-answer" }, { text: reading || "", cls: "tut-reading" }, { text: "である" }], () => later(goBack, REVEAL_HOLD_MS));
-    }, MOVE_MS);
-    function goBack() {
-      root.classList.add("moving");
-      root.classList.remove("reveal");
-      later(() => {
-        root.classList.remove("moving");
-        revealing = false;
-        revealDone = true;
-        showStep(stepIndex + 1);
-      }, MOVE_MS);
-    }
+    revealTimer = setTimeout(() => {
+      revealing = false;
+      revealDone = true;
+      showStep(stepIndex + 1);
+    }, REVEAL_HOLD_MS);
   }
-  document.addEventListener("tutorial:answer", (e) => reveal(e.detail.answer, e.detail.reading));
+  document.addEventListener("tutorial:answer", reveal);
 
   // 操作待ちのセリフで、できたかを見に行く。できたら少し待って次へ
   function check() {
