@@ -1034,39 +1034,151 @@ body {
   #gate .gate-door { transition-duration: .4s; }
 }
 
-/* ---------- 「スマホは横向きに」(2026-11-27 ユーザー指示): 最初の門を開ける画面で、スマホ (指で操作する端末) にだけ出す ----------
-   画面 (#stage) の外に置いて画面の真ん中に重ねるので、縦向きで画面が小さくなっていても読める大きさになる (gate.js が出し入れする) */
-#rotate-hint {
+/* ---------- 最初の案内 (2026-12-22 ユーザー指示): スマホ (指で操作する端末) にだけ、門の前に出す ----------
+   「ホーム画面に追加」のしかたと「画面は横向きで」を見せて、「準備完了！」を押すと消えて、門と「門を開ける」が出る (gate.js)。
+   それまでは「スマホは横向きに」だけを門の上に出していた (2026-11-27)。
+   画面 (#stage) の外に置いて、端末の画面いっぱいに重ねる。縦向きで #stage が小さくなっていても読める大きさにするため。
+   文字の大きさはこの要素の font-size を基準 (em) にしていて、画面の高さ (横向き) / 幅 (縦向き) に合わせて変わる。
+   最初は、枠・番号の丸・区切り線を重ねた詰まった作りだった (2026-12-22 ユーザー指摘「詰め詰め」「AIっぽい」) ので、
+   板は1枚だけにして、手順は端末に合うほうだけを、大きな絵で横に並べる作りに変えた。
+   板は、黒い細い枠のシンプルなもの。ゲームの石板 (tablet.png) は迷宮の中のものなので、この画面では使わない (2026-12-22 ユーザー指示)。
+   色はゲームの色: 石壁 #1c1815 / 墨 #2b2622 / 金 #f1d68c→#c9a24a */
+#home-guide {
   position: fixed;
-  left: 50%;
-  top: 50%;
-  z-index: 40000;
-  display: none;
+  inset: 0;
+  z-index: 40000; /* 門 (30000) より手前 */
+  display: flex;
   align-items: center;
-  gap: 14px;
-  transform: translate(-50%, -50%);
-  padding: 12px 22px;
-  border: 2px solid #000; /* 角丸なし・黒い枠 (2026-11-27 ユーザー指示) */
+  justify-content: center;
+  padding: 2.5vmin;
+  overflow: hidden;
+  /* 門や例題が透けて見えないように、石壁の色で全面を塗る (#stage の背景と同じ色) */
+  background: radial-gradient(ellipse at center, #3a332d 0%, #1c1815 100%);
+  font-size: clamp(10px, min(3.5vh, 2.4vw), 22px);
+  transition: opacity .35s ease;
+}
+#home-guide[hidden] { display: none; }
+#home-guide.leaving { opacity: 0; pointer-events: none; }
+@media (orientation: portrait) {
+  #home-guide { font-size: clamp(11px, 4.2vw, 22px); }
+}
+
+/* 板: 黒い細い枠・角丸なし (「スマホは横向きに」のときのユーザー指示 2026-11-27 と同じ枠)。明るい灰色の上に墨色の字 */
+#home-guide .guide-panel {
+  box-sizing: border-box;
+  width: min(100%, 40em);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 1.2em 1.6em 1.4em;
+  border: 2px solid #000;
   border-radius: 0;
-  background: rgba(20, 12, 6, .82);
-  color: #f3e2b0;
-  font-size: clamp(14px, 4.2vmin, 26px);
+  background: #d9d9d9;
+  box-shadow: 0 .4em 1.2em rgba(0, 0, 0, .6);
+  color: #2b2622;
+  text-align: center;
+  touch-action: pan-y;
+}
+
+#home-guide h2 {
+  margin: 0;
+  font-size: 1.3em;
+  line-height: 1.45;
+  letter-spacing: .02em;
+  color: #000; /* 黒 (2026-12-22 ユーザー指示。最初は朱色だった) */
+}
+
+/* 手順: 端末に合うほう (iPhone / Android) だけを、大きな絵 + 短い文で横に並べる。順番は矢印で示す */
+#home-guide:not([data-os="android"]) .guide-steps-android,
+#home-guide[data-os="android"] .guide-steps-ios { display: none; }
+#home-guide .guide-steps {
+  display: flex;
+  justify-content: center;
+  gap: 1.5em;
+  margin: 1.7em 0 1.6em;
+  padding: 0;
+  list-style: none;
+}
+#home-guide .guide-steps li {
+  position: relative;
+  flex: none;
+  width: 7em;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .6em;
+}
+#home-guide .guide-steps li + li::before { /* 次の手順への矢印 */
+  content: "";
+  position: absolute;
+  left: -1.05em;
+  top: 1em;
+  width: .6em;
+  height: .6em;
+  border: solid #7a7066;
+  border-width: .16em .16em 0 0;
+  transform: rotate(45deg);
+}
+#home-guide .guide-fig {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.6em;
+}
+#home-guide .guide-fig svg {
+  width: 2.6em;
+  height: 2.6em;
+  fill: none;
+  stroke: #2b2622;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#home-guide .guide-fig .dot { fill: #2b2622; stroke: none; }
+#home-guide .guide-fig img { /* ホーム画面に出るアイコン (天狗のお面) */
+  width: 2.6em;
+  height: 2.6em;
+  border-radius: 22%;
+  box-shadow: 0 .1em .3em rgba(0, 0, 0, .45);
+}
+#home-guide .guide-pill { /* 「追加」ボタンの絵 */
+  box-sizing: border-box;
+  padding: .3em .75em;
+  border: .13em solid #2b2622;
+  border-radius: .5em;
+  font-size: .95em;
   font-weight: bold;
-  line-height: 1.4;
   white-space: nowrap;
-  pointer-events: none; /* 下の「門を開ける」はそのまま押せる */
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .6);
 }
-@media (pointer: coarse) {
-  #rotate-hint:not([hidden]) { display: flex; }
+#home-guide .guide-cap {
+  font-size: .86em;
+  line-height: 1.5;
 }
+#home-guide .guide-cap small {
+  display: block;
+  margin-top: .2em;
+  font-size: .82em;
+  color: #5a5148;
+}
+
+/* 「画面は横向きでお楽しみ下さい」 (案内の下。2026-12-22 ユーザー指示) */
+#home-guide .guide-rotate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .7em;
+  margin: 0 0 1.1em;
+  font-size: .95em;
+}
+/* ホーム画面から開いたとき (全画面) は、追加のしかたは出さない */
+#home-guide.standalone .guide-install { display: none; }
+#home-guide.standalone .guide-rotate { margin-top: .4em; }
 /* 横に倒れるスマホの絵 */
-#rotate-hint .rotate-phone {
+#home-guide .rotate-phone {
   flex: none;
   width: 1.1em;
   height: 1.8em;
   box-sizing: border-box;
-  border: .18em solid #f3e2b0;
+  border: .16em solid #2b2622;
   border-radius: .25em;
   animation: rotate-phone 2.4s ease-in-out infinite;
 }
@@ -1074,4 +1186,49 @@ body {
   0%, 25% { transform: rotate(0deg); }
   55%, 85% { transform: rotate(-90deg); }
   100% { transform: rotate(0deg); }
+}
+
+/* 「準備完了！」 (門の「門を開ける」と同じ、金色の丸いボタン。この画面で一番目立たせる) */
+#home-guide .guide-btn {
+  display: block;
+  margin: 0 auto;
+  min-width: 8em;
+  padding: .42em 1.6em; /* 高さ 44px 前後 (指で押しやすい大きさ) */
+  border: .12em solid #2b2622;
+  border-radius: 99em;
+  background: linear-gradient(180deg, #f1d68c, #c9a24a);
+  color: #2b2622;
+  font: inherit;
+  font-size: 1.6em;
+  font-weight: bold;
+  letter-spacing: .1em;
+  box-shadow: 0 .25em .6em rgba(0, 0, 0, .45);
+  cursor: pointer;
+  animation: gate-btn-pulse 1.8s ease-in-out infinite;
+}
+#home-guide .guide-btn:focus-visible { outline: 3px solid #000; outline-offset: 3px; }
+
+/* 縦向き: 手順を縦に並べる (絵が左、文が右) */
+@media (orientation: portrait) {
+  #home-guide .guide-steps {
+    flex-direction: column;
+    align-items: center;
+    gap: 1em;
+    margin: 1.2em 0;
+  }
+  #home-guide h2 { font-size: 1.1em; } /* 狭い幅でも、読点のところで折り返すように */
+  #home-guide .guide-steps li {
+    width: 18em;
+    flex-direction: row;
+    gap: 1em;
+    text-align: left;
+  }
+  #home-guide .guide-steps li + li::before { display: none; }
+  #home-guide .guide-fig { flex: none; width: 3.6em; }
+  #home-guide .guide-cap br { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #home-guide .guide-btn, #home-guide .rotate-phone { animation: none; }
+  #home-guide { transition-duration: .01s; }
 }

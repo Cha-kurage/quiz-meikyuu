@@ -4,6 +4,15 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>Quiz迷宮</title>
+  <!-- 「ホーム画面に追加」して開いたときに、ブラウザのバーを消して全画面で遊べるようにする設定 (2026-12-22 ユーザー指示。案内の画面は #home-guide) -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Quiz迷宮">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="theme-color" content="#1a0e07">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="src/css/style.css">
 </head>
 <body>
@@ -130,8 +139,58 @@
 
   </div>
 
-  <!-- 最初の門を開ける画面で、スマホにだけ「横向きに」と出す (gate.js、CSS #rotate-hint) -->
-  <div id="rotate-hint" hidden><div class="rotate-phone"></div><div>スマホは横向きにして<br>お楽しみください</div></div>
+  <!-- 最初に、スマホ (指で操作する端末) にだけ出す案内 (2026-12-22 ユーザー指示。それまでは「スマホは横向きに」だけを門の上に出していた)。
+       「ホーム画面に追加」のしかたと「横向きで」を見せて、「準備完了！」を押すと、この画面が消えて門と「門を開ける」が出る (gate.js、CSS #home-guide)。
+       手順は、端末に合うほう (iPhone / Android) だけ出す (gate.js が data-os を付ける)。
+       ホーム画面から開いたとき (全画面) は、追加のしかた (.guide-install) は出さず、「横向きで」と「準備完了！」だけ出す -->
+  <div id="home-guide" hidden role="dialog" aria-labelledby="home-guide-title">
+    <div class="guide-panel">
+      <div class="guide-install">
+        <h2 id="home-guide-title">ホーム画面に追加していただくと、<br>より快適にお楽しみいただけます。</h2>
+
+        <ol class="guide-steps guide-steps-ios">
+          <li>
+            <span class="guide-fig"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M8 10H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1"/></svg></span>
+            <span class="guide-cap">共有ボタンを<br>タップ<small>「…」の中のことも</small></span>
+          </li>
+          <li>
+            <span class="guide-fig"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg></span>
+            <span class="guide-cap">「ホーム画面に<br>追加」を選ぶ</span>
+          </li>
+          <li>
+            <span class="guide-fig"><span class="guide-pill">追加</span></span>
+            <span class="guide-cap">右上の「追加」<br>をタップ</span>
+          </li>
+          <li>
+            <span class="guide-fig"><img src="assets/icons/apple-touch-icon.png" alt=""></span>
+            <span class="guide-cap">ホーム画面の<br>アイコンから開く</span>
+          </li>
+        </ol>
+
+        <ol class="guide-steps guide-steps-android">
+          <li>
+            <span class="guide-fig"><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="dot" cx="12" cy="5" r="2"/><circle class="dot" cx="12" cy="12" r="2"/><circle class="dot" cx="12" cy="19" r="2"/></svg></span>
+            <span class="guide-cap">右上のメニュー<br>をタップ</span>
+          </li>
+          <li>
+            <span class="guide-fig"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg></span>
+            <span class="guide-cap">「ホーム画面に<br>追加」を選ぶ</span>
+          </li>
+          <li>
+            <span class="guide-fig"><span class="guide-pill">追加</span></span>
+            <span class="guide-cap">「追加」を<br>タップ</span>
+          </li>
+          <li>
+            <span class="guide-fig"><img src="assets/icons/apple-touch-icon.png" alt=""></span>
+            <span class="guide-cap">ホーム画面の<br>アイコンから開く</span>
+          </li>
+        </ol>
+      </div>
+
+      <p class="guide-rotate"><span class="rotate-phone"></span>画面は横向きでお楽しみ下さい</p>
+      <button id="guide-ready" class="guide-btn" type="button">準備完了！</button>
+    </div>
+  </div>
 
   <script src="src/js/parts.js"></script>
   <script src="src/js/main.js"></script>

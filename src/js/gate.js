@@ -1,4 +1,6 @@
 // 迷宮の門 (2026-11-27 ユーザー指示「最初と最後は門が開く演出」)。
+// - 最初 (スマホだけ。2026-12-22 ユーザー指示): 門の前に、「ホーム画面に追加」と「画面は横向きで」の案内 (index.html の #home-guide) を出す。
+//   「準備完了！」を押すと案内が消えて、次の門が出る。PC は案内なしで、すぐ門。
 // - 最初: ページを開くと、閉じた門 (上に「Quiz迷宮」の額) が画面をふさいでいる。「門を開ける」を押すと、
 //   門がゴゴゴと揺れてから奥へゆっくり開き、光が差して、門が消える。少し間をおいてから "gate:opened" を出す
 //   (tutorial.js がそれを合図に、偽天狗がしゃべり始める)。
@@ -16,7 +18,8 @@
   const postBtn = document.getElementById("gate-post");
   const saveLink = document.getElementById("gate-save");
   const rankImg = document.getElementById("gate-rank-img");
-  const rotateHint = document.getElementById("rotate-hint"); // 「スマホは横向きに」(スマホだけ。CSS)
+  const guide = document.getElementById("home-guide");   // 最初の案内 (ホーム画面に追加 / 横向きで)。スマホだけ
+  const readyBtn = document.getElementById("guide-ready"); // 「準備完了！」
 
   // 2026-11-27 ユーザー指示: 開くのをゆっくりに、開いてから偽天狗がしゃべり始めるまで間をあける
   const SHAKE_MS = 900;      // 開く前に揺れる時間 (CSS の gate-shake と同じ)
@@ -49,17 +52,42 @@
   }
 
   // ---- 最初 ----
-  function intro() {
+  // スマホ (指で操作する端末) には、門を出す前に案内の画面を出す (2026-12-22 ユーザー指示)。
+  // 「準備完了！」を押すと、案内が消えて、門と「門を開ける」が出る。PC はこれまでどおり、すぐ門。
+  const FAST_FADE_MS = 350; // 案内が消える時間 (CSS の #home-guide の transition と同じ)
+  const isTouchDevice = window.matchMedia("(pointer: coarse)").matches;
+  // ホーム画面から開いたとき (全画面)。このときは、追加のしかたは出さない (CSS の .standalone)
+  const isStandalone = window.navigator.standalone === true ||
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.matchMedia("(display-mode: fullscreen)").matches;
+  // 案内に出す手順は、iPhone / iPad (Safari) か、それ以外 (Android の Chrome など) かで変える (CSS の data-os)。
+  // iPadOS は PC と同じ名乗りをするので、タッチできる Mac を iPad とみなす
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+  function showDoor() {
     gate.hidden = false;
     gate.classList.remove("final");
     setState("closed");
     openBtn.hidden = false;
-    rotateHint.hidden = false;
     openBtn.focus({ preventScroll: true });
   }
+  function intro() {
+    if (!isTouchDevice) { showDoor(); return; }
+    gate.hidden = true; // 案内のあいだは、門は出さない
+    openBtn.hidden = true;
+    guide.classList.toggle("standalone", isStandalone);
+    guide.dataset.os = isIOS ? "ios" : "android";
+    guide.hidden = false;
+    readyBtn.focus({ preventScroll: true });
+  }
+  readyBtn.addEventListener("click", () => {
+    showDoor(); // 門は案内の下に先に出しておいて、案内を薄くして消す (門がふわっと現れる)
+    guide.classList.add("leaving");
+    later(() => { guide.hidden = true; guide.classList.remove("leaving"); }, FAST_FADE_MS);
+  }, { once: true });
   openBtn.addEventListener("click", () => {
     openBtn.hidden = true;
-    rotateHint.hidden = true;
     // 開ききる → 少し待って門が消える → 少し間をあけて偽天狗がしゃべり始める
     swingOpen({
       done: () => later(() => {

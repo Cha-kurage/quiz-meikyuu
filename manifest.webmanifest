@@ -1,0 +1,16 @@
+{
+  "name": "Quiz迷宮",
+  "short_name": "Quiz迷宮",
+  "description": "天狗といっしょに挑む、早押しクイズの謎解き",
+  "lang": "ja",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1a0e07",
+  "theme_color": "#1a0e07",
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
