@@ -31,8 +31,10 @@
     <section id="question-zone" aria-label="出題ゾーン">
       <div id="question-number"></div> <!-- 上に小さく出す問題番号 (常に表示) -->
       <div id="question-timer"></div>  <!-- 左上のタイマー。正解済みなら記録 (quiz.js) -->
-      <div id="question-text"></div>
-      <div id="question-status"></div>
+      <div id="question-body"> <!-- 問題文と、その下の点・ヒント・答え (quiz.js) -->
+        <div id="question-text"></div>
+        <div id="question-status"></div>
+      </div>
     </section>
 
     <!-- 出題ゾーン下部: 再生 (▶) / 一時停止 (⏸) ボタン。問題を開いたら、押されるまで上に吹き出しを出して待つ (quiz.js) -->

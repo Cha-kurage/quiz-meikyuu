@@ -116,17 +116,22 @@ body {
 }
 #question-timer.recorded { color: #d33; }
 
+/* 問題文と、その下の点・ヒント・答え。縦に積むので、問題文が何行でも間隔は同じ */
+#question-body {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 62px; /* 上の小さい問題番号の下から */
+}
 /* 問題文: 1文字 = 1em の升目に並べ、5文字ごとに改行 */
 #question-text {
-  position: absolute;
-  left: 50%;
-  top: 66px; /* 上の小さい問題番号の下から */
-  transform: translateX(-50%);
+  width: max-content;
+  margin: 0 auto;
+  min-height: calc(var(--lines, 3) * 1lh); /* 読み直す間も、下のヒントが動かないように行数分を空けておく */
   font-size: 84px;
   line-height: 1.35;
   white-space: nowrap;
 }
-.q-line { height: 1.35em; }
 .q-char {
   display: inline-block;
   width: 1em;
@@ -136,27 +141,23 @@ body {
 /* 問題文の下: 点 → 天狗のヒント → … → 答え (quiz.js)。
    出ている間は、問題文を小さくして場所を空ける (5文字ずつの改行は変えない) */
 #question-status {
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  top: 422px;
-  font-size: 20px;
-  line-height: 1.3;
+  margin: 28px 30px 0; /* 上は問題文の行間より広く空けて、別のまとまりに見せる */
+  font-size: 19px;
+  line-height: 1.35;
   text-align: left;
   line-break: strict;
   word-break: auto-phrase; /* 対応しているブラウザでは、言葉の切れ目で折り返す */
 }
-#question-zone.hinting #question-text { font-size: 64px; }
-#question-zone.hinting #question-status { top: 330px; } /* 小さくした問題文 (3行) のすぐ下 */
+#question-zone.hinting #question-text { font-size: 64px; line-height: 1.18; }
 /* なめらかに縮めるのは、読んでいる途中だけ (ほかの問題から戻ったときは、最初から小さく出す) */
-#question-zone.shrinking #question-text { transition: font-size .5s; }
-#question-zone.shrinking #question-status { transition: top .5s; }
+#question-zone.shrinking #question-text { transition: font-size .5s, line-height .5s; }
 /* 「天狗「」の分だけ、2行目からを下げる */
 .q-hint {
   padding-left: 3em;
   text-indent: -3em;
-  margin-bottom: 3px;
 }
+.q-hint + .q-hint, .q-hint + .q-dots { margin-top: 6px; } /* ヒント1つずつのまとまりを分ける */
+.q-hint + .q-final { margin-top: 10px; }                  /* 答えは、ヒントと少し離す */
 .q-hint.fresh { animation: q-hint-in .25s ease-out; }
 @keyframes q-hint-in { from { opacity: 0; } }
 .q-hint span { text-indent: 0; }
@@ -168,14 +169,15 @@ body {
 }
 .q-reading { display: inline-block; color: #d33; }
 .q-tail { display: inline-block; }
+/* 残り時間の点。ヒントの字より目立たないように、小さく薄く */
 .q-dots {
   display: flex;
-  gap: 14px;
-  height: 1.3em;
+  gap: 10px;
+  height: 1.35em;
   align-items: center;
-  padding-left: 6px;
+  padding-left: 3px;
 }
-.q-dots span { width: 9px; height: 9px; border-radius: 50%; background: #222; }
+.q-dots span { width: 6px; height: 6px; border-radius: 50%; background: #777; }
 .q-dots span.gone { visibility: hidden; }
 /* ヒントが出ている間は、早押しボタンの上の吹き出しは出さない (重なるので) */
 #question-zone.hinting ~ #buzzer-hint { display: none; }

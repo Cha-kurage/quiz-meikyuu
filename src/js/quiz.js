@@ -230,7 +230,7 @@ function addAnswer(q, fresh) {
   const tail = document.createElement("span");
   tail.className = "q-tail";
   tail.textContent = "であるぞ。」"; // 途中で折り返さない
-  appendStatus(fresh ? "q-hint fresh" : "q-hint").append("天狗「残念じゃったの。", document.createElement("br"), "答えは、", answer, reading, tail);
+  appendStatus(fresh ? "q-hint q-final fresh" : "q-hint q-final").append("天狗「残念じゃったの。", document.createElement("br"), "答えは、", answer, reading, tail);
 }
 
 // 出題音。例題は1重、1問目は「デデン！デデン！」と2回続けて、ほかは2重 (重ねて鳴らす)。
@@ -278,6 +278,7 @@ function appendChar(ch, i) {
 
 // 覚えている進み具合のところまでを、一度に表示する
 function renderProgress(q, pr) {
+  textEl.style.setProperty("--lines", Math.ceil([...q.text].length / CHARS_PER_LINE));
   textEl.innerHTML = "";
   clearStatus();
   [...q.text].slice(0, pr.chars).forEach((ch, i) => appendChar(ch, i));
