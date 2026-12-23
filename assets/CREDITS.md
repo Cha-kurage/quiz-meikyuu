@@ -12,6 +12,18 @@
 | 回る矢印 (4つの矢印の輪) | assets/images/parts/illust_arrows.png | ユーザー提供 (ダウンロードフォルダの「28114」。配布元は未確認) を Claude が 400x400 に縮小 (2026-11-20) | **要確認** (配布元と利用規約) | Q13 ひまわりの「まわり」 |
 | 例題の文字 富・＋・ー・山 | assets/images/parts/tut_fu.png ほか tut_*.png | 自作 (Claude が Zen Maru Gothic Bold で描いた仮素材。2026-11-19) | フォントは SIL Open Font License (画像にしたものは自由に使える) | チュートリアルの例題 (富士山) |
 
+## 導入の背景 (みんちりえ https://min-chi.material.jp/)
+規約 (各素材ページ、2026-12-23 確認): 個人・法人とも無料、商用利用可、利用報告・クレジット表記は不要 (表記は歓迎)、加工して作品に利用可。**素材としての再配布・販売は、加工の有無にかかわらず禁止。** 1920x1080 の原寸を 1600x900 の JPEG に縮小して使っている。
+
+| 素材名 | ファイル | 元のページ | 用途 |
+| --- | --- | --- | --- |
+| 住宅街２ (夜・照明ON / OFF) | assets/images/story/road_on.jpg, road_off.jpg | https://min-chi.material.jp/fm/bg_c/residential_street2/ | 帰り道・街灯が消える |
+| 神社 (夜・照明ON / OFF) | assets/images/story/shrine_on.jpg, shrine_off.jpg | https://min-chi.material.jp/fm/bg_c/shrine/ | 参道・灯籠が消える |
+
+黒い羽根 (assets/images/story/feather.png) は Openclipart の「Feather」(Lazur さん作、 https://openclipart.org/detail/274297/feather )。CC0 (パブリックドメイン。 https://openclipart.org/share 、2026-12-23 確認) で、用途の制限もクレジット表記の義務もない。800px 幅の PNG を90度回して使っている。
+
+足音・心音・低いうなりは、素材を使わず story.js が作る。
+
 ## 効果音 (効果音ラボ https://soundeffect-lab.info/)
 規約 (https://soundeffect-lab.info/agreement/、2026-11-16 確認): 商用利用無料、報告・リンク・クレジット表記は不要 (任意)。再配布禁止 (素材そのものや「効果音が主役のコンテンツ」)。アプリやWebの操作音として組み込むのは可。**効果音ファイルへの直リンクは禁止**なので、ファイルは assets/sounds/ に置いて使う。選曲は製作者のラムさん (2026-11-16)。
 

@@ -1,9 +1,11 @@
 // 出題フロー: (早押しボタンを押すまで待つ) → 少し待って出題音 → 少し待って、タイマー開始と同時に問題文を1文字ずつ
 //   → 小さい点が1つずつ消える → 天狗のヒント → (点 → ヒントをくり返す) → 点 → 答え。
 //   ヒントも答えも、問題文の下に文字で出す (2026-12-22 ユーザー指示。偽天狗の面が出て答えを言うのはやめた)。例題も同じ形。
+//   答えは「残念じゃったの。」を出して 0.5 秒休んでから、「答えは、…」を出す (2026-12-23 ユーザー指示)。
 // 1〜15問目に正解すると、読んでいる途中でも止めて、問題文を全部出す。
 // そのとき出ていたヒントと答えは、そのまま残す (2026-12-22 ユーザー指示)。まだ出ていない分は出さない。
-// 正解済みの問題でボタンを押すと、問題文だけを最初から読み直す (ヒントと答えは、出ていたまま)。
+// 正解済みの問題と、答えが出た問題でボタンを押すと (もう一度聞く)、出題前の見た目に戻して、
+// 出題音 → 問題文 → ヒント → 答え を最初からもう一度流す (2026-12-23 ユーザー指示)。タイマーは動かない。
 // 15問目に正解すると16問目 (最終問題) へ。16問目は白紙で、早押しボタンは押しても反応しない。
 // 出題ゾーンの上には、いまの問題番号を小さく常に出しておく。
 // 読み上げの進み具合は問題ごとに覚えておき、戻る/進むで戻ってきたら、そこまでを表示する。
@@ -20,6 +22,7 @@ const CHAR_INTERVAL_MS = 180;
 const AFTER_TEXT_MS = 820;       // 字の間隔と合わせて、全部出てから約1秒で点が出る (問題文が縮み始める)
 const DOT_COUNT = 5;           // ヒントや答えの前に出る点の数
 const DOT_INTERVAL_MS = 1000;  // 点が1つ消える間隔
+const ANSWER_PAUSE_MS = 500;   // 「残念じゃったの。」のあと、「答えは、…」を出すまでの間
 // ボタンを押す → 少し待つ → 出題音 → 少し待つ → タイマー開始と同時に問題文 (2026-11-20 ユーザー指示)
 const BUZZER_TO_SOUND_MS = 700;  // 早押しボタンの音 (約1.1秒) と出題音が重なりすぎないように
 const SOUND_TO_TEXT_MS = 1500;   // 出題音 (約1.7秒) がほぼ鳴り終わってから問題文を出す
@@ -141,10 +144,11 @@ document.addEventListener("question:solved", (e) => {
   if (i >= 0 && i <= LAST_QUESTION_INDEX) {
     const pr = progressOf(i);
     const shrunk = pr.hints > 0 || pr.answered || pr.dots !== null;
-    Object.assign(pr, { started: true, chars: [...QUESTIONS[i].text].length, textDone: true, dots: null, shrunk });
+    // lead: false = 「残念じゃったの。」だけが出ている間に正解したら、その行は消す
+    Object.assign(pr, { started: true, chars: [...QUESTIONS[i].text].length, textDone: true, dots: null, lead: false, shrunk });
     if (i === currentQuestionIndex) startQuestion(i);
   } else if (i === currentQuestionIndex && !(currentRun && currentRun.busy)) {
-    armReread(i, currentRun, currentRunId);
+    armReplay(i, currentRun, currentRunId);
   }
   renderTimer();
 });
@@ -175,7 +179,7 @@ function setWaitingForBuzzer(read, label = "ボタンを押して出題") {
 // 流れている (押すと止まる) 間は ⏸、それ以外は ▶。読み終えた問題 (正解済み・答えが出た) は「▶ もう一度聞く」
 function refreshBuzzerIcon() {
   const playing = !!currentRun && !!currentRun.playing && !pendingRead && !paused;
-  // 1〜15問目で、押すと問題文を最初からもう一度読むときは「▶ もう一度聞く」(2026-12-22 ユーザー指示)
+  // 1〜15問目で、押すと最初からもう一度聞けるときは「▶ もう一度聞く」(2026-12-22 ユーザー指示)
   const replay = !!pendingRead && currentQuestionIndex >= 0 && currentQuestionIndex <= LAST_QUESTION_INDEX
     && isReadOut(currentQuestionIndex);
   buzzerBtn.classList.toggle("is-playing", playing);
@@ -219,8 +223,12 @@ function addHint(text, fresh) { // 点のあった場所に出す
   removeDots();
   appendStatus(fresh ? "q-hint fresh" : "q-hint").textContent = `天狗「${text}」`;
 }
-function addAnswer(q, fresh) {
+// 答えは2段に分けて出す: 「残念じゃったの。」(addAnswerLead) → 「答えは、…」(addAnswerRest)
+function addAnswerLead(fresh) {
   removeDots();
+  appendStatus(fresh ? "q-hint q-final fresh" : "q-hint q-final").textContent = "天狗「残念じゃったの。";
+}
+function addAnswerRest(q, fresh) {
   const answer = document.createElement("span");
   answer.className = "q-answer";
   answer.textContent = q.answer;
@@ -230,7 +238,10 @@ function addAnswer(q, fresh) {
   const tail = document.createElement("span");
   tail.className = "q-tail";
   tail.textContent = "であるぞ。」"; // 途中で折り返さない
-  appendStatus(fresh ? "q-hint q-final fresh" : "q-hint q-final").append("天狗「残念じゃったの。", document.createElement("br"), "答えは、", answer, reading, tail);
+  const rest = document.createElement("span");
+  rest.className = fresh ? "q-rest fresh" : "q-rest";
+  rest.append(document.createElement("br"), "答えは、", answer, reading, tail);
+  statusEl.querySelector(".q-final").appendChild(rest);
 }
 
 // 出題音。例題は1重、1問目は「デデン！デデン！」と2回続けて、ほかは2重 (重ねて鳴らす)。
@@ -249,17 +260,17 @@ function playStartSound(index) {
 //   textDone : 問題文のあとの間 (AFTER_TEXT_MS) まで終えたか
 //   dots     : 残っている点の数 (点が出ていなければ null)
 //   hints    : 出し終えたヒントの数
+//   lead     : 「残念じゃったの。」まで出したか
 //   answered : 答えまで表示したか
 //   shrunk   : 正解したとき、問題文が小さくなっていたか
 const readProgress = {};
+const blankProgress = () => ({ started: false, chars: 0, textDone: false, dots: null, hints: 0, lead: false, answered: false });
 function progressOf(index) {
-  if (!readProgress[index]) {
-    readProgress[index] = { started: false, chars: 0, textDone: false, dots: null, hints: 0, answered: false };
-  }
+  if (!readProgress[index]) readProgress[index] = blankProgress();
   return readProgress[index];
 }
 
-// 出し終えた問題 (正解済み、または天狗の答えが出た)。ボタンを押すと問題文だけを読み直す
+// 出し終えた問題 (正解済み、または天狗の答えが出た)。ボタンを押すと、最初からもう一度聞ける
 const isReadOut = (index) => isQuestionSolved(index) || progressOf(index).answered;
 
 // 問題文の i 文字目 (0 始まり) を追加する。5文字ごとに改行
@@ -283,40 +294,29 @@ function renderProgress(q, pr) {
   clearStatus();
   [...q.text].slice(0, pr.chars).forEach((ch, i) => appendChar(ch, i));
   (q.hints || []).slice(0, pr.hints).forEach((text) => addHint(text));
-  if (pr.answered) addAnswer(q);
+  if (pr.lead || pr.answered) addAnswerLead();
+  if (pr.answered) addAnswerRest(q);
   else if (pr.dots !== null) showDots(pr.dots);
   else if (pr.shrunk) questionZone.classList.add("hinting"); // ヒントが出る前の点の間に正解したとき
 }
 
-// 出し終えた問題でボタンを押したとき: 問題文だけを最初から読み直す (ヒント・答えは無し。タイマーも動かない)
-async function rereadText(q, index, run, stale) {
-  const wait = run.wait;
-  await wait(BUZZER_TO_SOUND_MS);
-  if (stale()) return;
-  const extra = playStartSound(index);
-  await wait(SOUND_TO_TEXT_MS + extra);
-  if (stale()) return;
-  textEl.innerHTML = ""; // 読み直すのは問題文だけ。下のヒントと答えは出したまま
-  const chars = [...q.text];
-  for (let i = 0; i < chars.length; i++) {
-    appendChar(chars[i], i);
-    await wait(CHAR_INTERVAL_MS);
-    if (stale()) return;
-  }
-  const pr = progressOf(index);
-  pr.chars = chars.length;
-  setWaitingForBuzzer(() => rereadText(q, index, run, stale), null); // また押せば、もう一度読む
+// 出し終えた問題でボタンを押したとき (もう一度聞く): 出題前の見た目に戻して、最初から同じ流れで流す。
+// 覚えている進み具合とは別のもので進めるので、途中でほかの問題へ移ったら、押す前の表示に戻る
+function replayQuestion(q, index, run, stale) {
+  const pr = { ...blankProgress(), replay: true };
+  renderProgress(q, pr);
+  readFrom(q, index, pr, run, stale);
 }
 
-// 正解済みの問題で、ボタンを押すと問題文を読み直すようにしておく (吹き出しは出さない)
-function armReread(index, run, runId) {
+// 出し終えた問題で、ボタンを押すともう一度聞けるようにしておく (吹き出しは出さない)
+function armReplay(index, run, runId) {
   if (!run) return;
   const stale = () => runId !== currentRunId;
   if (stale()) return;
-  setWaitingForBuzzer(() => rereadText(questionAt(index), index, run, stale), null);
+  setWaitingForBuzzer(() => replayQuestion(questionAt(index), index, run, stale), null);
 }
 
-// 読み上げ中 (run.busy) に正解したら、問題文を最後まで読んだところで止める (ヒント・答えは無し)
+// 読み上げ中 (run.busy) に正解したら、問題文を最後まで読んだところで止める (まだ出ていないヒント・答えは出さない)
 async function readFrom(q, index, pr, run, stale) {
   run.busy = true;
   const runId = currentRunId;
@@ -324,13 +324,14 @@ async function readFrom(q, index, pr, run, stale) {
     await readFromInner(q, index, pr, run, stale);
   } finally {
     run.busy = false;
-    if (!stale() && isReadOut(index)) armReread(index, run, runId);
+    if (!stale() && isReadOut(index)) armReplay(index, run, runId);
   }
 }
 
 // 進み具合の続きから読む (最初からなら出題音から)
 async function readFromInner(q, index, pr, run, stale) {
   const wait = run.wait;
+  const solved = () => !pr.replay && isQuestionSolved(index); // 聞き直しは、正解済みでも最後まで流す
   await wait(BUZZER_TO_SOUND_MS);
   if (stale()) return;
 
@@ -364,25 +365,35 @@ async function readFromInner(q, index, pr, run, stale) {
   const hints = q.hints || [];
   questionZone.classList.add("shrinking"); // 最初の点が出るとき、問題文をなめらかに縮める (CSS)
   for (;;) {
+    if (pr.lead) break; // 「残念じゃったの。」まで出したところで離れていた
     for (let n = pr.dots ?? DOT_COUNT; n >= 1; n--) {
-      if (isQuestionSolved(index)) { removeDots(); return; }
+      if (solved()) { removeDots(); return; }
       pr.dots = n;
       showDots(n);
       await wait(DOT_INTERVAL_MS);
       if (stale()) return;
     }
-    if (isQuestionSolved(index)) { removeDots(); return; }
+    if (solved()) { removeDots(); return; }
     pr.dots = null;
     if (pr.hints >= hints.length) break; // 全部のヒントの後の点が消えたら、答え
     addHint(hints[pr.hints], true);
     pr.hints++;
   }
 
-  // 4. 答え。出た時点でタイマーを止める (クリアの時間もこの値になる)
+  // 4. 答え: 「残念じゃったの。」→ 少し休む → 「答えは、…」
+  if (!pr.lead) {
+    pr.lead = true;
+    addAnswerLead(true);
+  }
+  await wait(ANSWER_PAUSE_MS);
+  if (stale() || solved()) return;
+  // 答えが出た時点でタイマーを止める (クリアの時間もこの値になる)
   timerStop(index);
   pr.answered = true;
-  addAnswer(q, true);
+  addAnswerRest(q, true);
   renderTimer();
+  // 聞き直しを最後まで聞いたら、戻る/進むで戻ってきたときもヒントと答えを出す
+  if (pr.replay) Object.assign(progressOf(index), { hints: pr.hints, lead: true, answered: true });
   if (index === TUTORIAL_INDEX) {
     run.playing = false; // 例題はタイマーを出さないので、読み終えたら ▶ に戻す
     refreshBuzzerIcon();
@@ -417,9 +428,9 @@ function startQuestion(index) {
     setWaitingForBuzzer(null);
     return;
   }
-  // 正解済みの問題と、答えが出た問題: 吹き出しは出さないが、ボタンを押すと問題文だけを最初から読み直す
+  // 正解済みの問題と、答えが出た問題: 吹き出しは出さないが、ボタンを押すと最初からもう一度聞ける
   if (isReadOut(index)) {
-    setWaitingForBuzzer(() => rereadText(q, index, run, stale), null);
+    setWaitingForBuzzer(() => replayQuestion(q, index, run, stale), null);
     return;
   }
 

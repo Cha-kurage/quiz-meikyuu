@@ -112,6 +112,25 @@
     <button id="prev-btn" class="nav-btn" type="button">◀ 戻る</button>
     <button id="next-btn" class="nav-btn" type="button">進む ▶</button>
 
+    <!-- 最初のノベル風の導入 (story.js)。背景の重なり (story-scene) と文字の重なり (story-ui) を分けて、
+         間に門 (#gate) を出し、歩くと近づいてくるように見せる -->
+    <div id="story-scene" hidden aria-hidden="true">
+      <div class="story-world">
+        <div class="story-backs"></div>
+        <div class="story-vignette"></div>
+        <img class="story-feather" src="assets/images/story/feather.png" alt="">
+      </div>
+      <div class="story-black"></div>
+    </div>
+    <div id="story-ui" hidden>
+      <div class="story-box">
+        <p id="story-text" aria-live="polite"></p>
+        <span id="story-next" aria-hidden="true"></span>
+      </div>
+      <button id="story-walk" type="button">歩く</button>
+      <button id="story-skip" type="button">スキップ ▶▶</button>
+    </div>
+
     <!-- 迷宮の門: 最初 (ページを開いたとき) と最後 (16問目に正解したとき) に開く (gate.js) -->
     <div id="gate" class="closed" hidden>
       <div class="gate-light"></div>
@@ -199,6 +218,7 @@
   <script src="src/js/wind.js"></script>
   <script src="src/js/menu.js"></script>
   <script src="src/js/rank.js"></script>
+  <script src="src/js/story.js"></script>
   <script src="src/js/gate.js"></script>
   <script src="src/js/tutorial.js"></script>
   <!-- 開発用 (今は外している。上のボタンと一緒にコメントを外すと使える)

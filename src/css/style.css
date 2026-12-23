@@ -158,7 +158,7 @@ body {
 }
 .q-hint + .q-hint, .q-hint + .q-dots { margin-top: 6px; } /* ヒント1つずつのまとまりを分ける */
 .q-hint + .q-final { margin-top: 10px; }                  /* 答えは、ヒントと少し離す */
-.q-hint.fresh { animation: q-hint-in .25s ease-out; }
+.q-hint.fresh, .q-rest.fresh { animation: q-hint-in .25s ease-out; }
 @keyframes q-hint-in { from { opacity: 0; } }
 .q-hint span { text-indent: 0; }
 .q-answer {
@@ -1011,6 +1011,174 @@ body {
 @media (prefers-reduced-motion: reduce) {
   #gate.shaking .gate-doors { animation: none; }
   #gate .gate-door { transition-duration: .4s; }
+}
+
+/* ---------- 最初のノベル風の導入 (story.js。2026-12-23 ユーザー指示) ----------
+   背景を全面に敷き、下に向かって濃くなる帯に文を置く (枠も名前欄も作らない)。
+   灯りが消えると帯も消えて、真っ暗の真ん中に文だけが残る。
+   重なり: 背景 (29000) < 門 (30000) < 文とボタン (31000)。色は 墨 #05060a / 夜藍 #0a0f24 / 月白 #eef0f6 / 金 (門を開けると同じ) */
+#story-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 29000;
+  overflow: hidden;
+  background: #05060a;
+}
+#story-scene[hidden], #story-ui[hidden] { display: none; }
+.story-world, .story-backs, .story-vignette, .story-black { position: absolute; inset: 0; }
+.story-bg {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  opacity: 0;
+  transform: scale(var(--zoom, 1.04)); /* 歩くたびに少し大きくする (story.js) */
+  transition: opacity var(--fade, 1.4s) ease, transform .7s ease-out;
+}
+.story-bg.on { opacity: 1; }
+.story-bg.road_on, .story-bg.road_off { transform-origin: 62% 55%; } /* 道の先 */
+.story-bg.shrine_on, .story-bg.shrine_off { transform-origin: 50% 56%; } /* 参道の先 */
+.story-flicker { animation: story-flicker 1.4s steps(1, end) both; }
+@keyframes story-flicker {
+  0%, 18%, 30%, 68%, 100% { opacity: 0; }
+  10%, 24%, 52% { opacity: 1; }
+}
+.story-vignette {
+  background: radial-gradient(ellipse 68% 72% at 50% 46%, rgba(3, 4, 10, 0) 30%, rgba(3, 4, 10, .94) 100%);
+  opacity: 0;
+  transition: opacity 1.6s ease;
+}
+.story-black { background: #05060a; opacity: 0; transition: opacity 1.1s ease; }
+.story-black.on { opacity: 1; }
+.story-world.step { animation: story-step .65s ease-in-out; }
+@keyframes story-step {
+  0%, 50%, 100% { transform: translateY(0); }
+  25% { transform: translateY(13px); }
+  75% { transform: translateY(11px); }
+}
+.story-world.shake { animation: story-shake .5s linear; }
+@keyframes story-shake {
+  0%, 100% { transform: translate(0, 0); }
+  15% { transform: translate(-16px, 6px); }
+  30% { transform: translate(14px, -5px); }
+  45% { transform: translate(-11px, 3px); }
+  60% { transform: translate(8px, -2px); }
+  80% { transform: translate(-4px, 1px); }
+}
+.story-feather {
+  position: absolute;
+  left: 1180px;
+  top: -260px;
+  height: 280px;
+  opacity: 0;
+  /* 黒い羽根が夜空に溶けないように、月明かりの縁をつける */
+  filter: drop-shadow(0 0 3px rgba(150, 170, 255, .85)) drop-shadow(0 0 14px rgba(150, 170, 255, .4));
+}
+.story-feather.fly { animation: story-feather 3.4s cubic-bezier(.3, .1, .6, 1) forwards; }
+@keyframes story-feather {
+  0%   { opacity: 1; transform: translate(0, 0) rotate(38deg); }
+  35%  { transform: translate(-210px, 340px) rotate(-24deg); }
+  65%  { transform: translate(-90px, 640px) rotate(30deg); }
+  100% { opacity: 1; transform: translate(-430px, 1220px) rotate(-18deg); }
+}
+
+#story-ui {
+  position: absolute;
+  inset: 0;
+  z-index: 31000;
+  color: #eef0f6;
+  cursor: pointer;
+}
+.story-box {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 290px;
+  background: linear-gradient(180deg, rgba(10, 15, 36, 0) 0%, rgba(10, 15, 36, .74) 38%, rgba(6, 9, 22, .93) 100%);
+}
+#story-text {
+  position: absolute;
+  left: 130px;
+  top: 100px;
+  width: 1090px;
+  margin: 0;
+  font-size: 42px;
+  line-height: 1.7;
+  letter-spacing: .05em;
+  white-space: pre-line;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, .9);
+}
+#story-next { /* 文の続きがある印 (▼) */
+  position: absolute;
+  left: 1236px;
+  bottom: 56px;
+  border: 15px solid transparent;
+  border-top: 20px solid #e9cf86;
+  border-bottom: 0;
+  animation: story-next 1s ease-in-out infinite;
+}
+#story-next[hidden] { display: none; }
+@keyframes story-next { 50% { transform: translateY(9px); } }
+#story-walk {
+  position: absolute;
+  right: 64px;
+  bottom: 58px;
+  width: 250px;
+  height: 112px;
+  border: 4px solid #2b2622;
+  border-radius: 56px;
+  background: linear-gradient(180deg, #f1d68c, #c9a24a);
+  color: #2b2622;
+  font: inherit;
+  font-size: 42px;
+  font-weight: bold;
+  letter-spacing: .2em;
+  text-indent: .2em; /* 字間の分、真ん中に寄せる */
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .65);
+  cursor: pointer;
+}
+#story-walk[hidden] { display: none; }
+#story-walk:active { filter: brightness(.9); transform: translateY(3px); }
+#story-walk.nudge { animation: story-nudge .45s ease; }
+@keyframes story-nudge {
+  30% { transform: scale(1.08); }
+  60% { transform: scale(.97); }
+}
+#story-walk:focus-visible, #story-skip:focus-visible { outline: 4px solid #fff; outline-offset: 4px; }
+#story-skip { /* チュートリアルのスキップと同じ見た目 */
+  position: absolute;
+  right: 36px;
+  top: 30px;
+  height: 56px;
+  padding: 0 24px;
+  border: 2px solid rgba(241, 233, 216, .55);
+  border-radius: 28px;
+  background: rgba(20, 14, 10, .55);
+  color: #f1e9d8;
+  font: inherit;
+  font-size: 23px;
+  letter-spacing: .05em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* 真っ暗: 帯をなくして、文を真ん中に */
+#story-ui.dark .story-box { height: 100%; background: none; }
+#story-ui.void .story-box { background: none; } /* 暗闇の先に扉が見えている間 */
+#story-ui.dark #story-text { left: 0; width: 100%; top: 390px; text-align: center; }
+#story-ui.dark #story-next { left: calc(50% - 15px); bottom: 300px; }
+/* 近づいてくる門 (story.js が --near: 大きさ、--lit: 明るさ を変える) */
+#gate.approach {
+  transform-origin: 50% 46%;
+  transform: scale(var(--near, .2));
+  filter: brightness(var(--lit, .5));
+  box-shadow: 0 0 150px 70px rgba(242, 178, 76, .2);
+  transition: transform 1s cubic-bezier(.3, 0, .2, 1), filter 1s ease, opacity 2.2s ease;
+}
+#gate.approach .gate-plate { filter: blur(var(--haze, 0)); transition: filter 1s ease; }
+@media (prefers-reduced-motion: reduce) {
+  .story-world.step, .story-world.shake, .story-feather.fly, #story-next { animation: none; }
+  .story-bg { transform: none; }
 }
 
 /* ---------- 最初の案内 (2026-12-22 ユーザー指示): スマホ (指で操作する端末) にだけ、門の前に出す ----------

@@ -221,8 +221,8 @@ function blowWind() {
 // 風を使って正解したら、吹いている途中の風も止める
 document.addEventListener("question:solved", () => { if (windUsed()) stopWind(); });
 
-// 最初にクリック・タップされてから吹き始める (それまでは自動再生の制限で鳴らせない)
-document.addEventListener("pointerdown", () => {
+// 門が開いてから吹き始める (最初の導入 (story.js) の間は吹かせない。導入の風は、台本の場面でだけ鳴らす)
+document.addEventListener("gate:opened", () => {
   setTimeout(() => { // 1回目は間隔の半分で。そこから数えて、毎回同じ間隔にする
     blowWind();
     setInterval(blowWind, WIND_INTERVAL_MS);
@@ -244,11 +244,12 @@ function updateVolume() {
 updateVolume();
 
 // ---- 最初の操作で、音を使えるようにする ----
-// 最初の操作 (ふつうは「門を開ける」) で BGM を流し始める。スマホは指を離したときでないと鳴らせないので、いくつかの操作で試す。
+// 導入の後の最初の操作 (ふつうは「門を開ける」) で BGM を流し始める。スマホは指を離したときでないと鳴らせないので、いくつかの操作で試す。
 // 電話などで止まった後も、次の操作で再開する
 function unlockAudio() {
   if (audioCtx && audioCtx.state !== "running") audioCtx.resume().catch(() => {});
-  if (bgm.audio.paused) bgm.audio.play().catch(() => {});
+  const inStory = !!window.isStoryActive && window.isStoryActive(); // BGM は導入 (story.js) が終わってから
+  if (bgm.audio.paused && !inStory) bgm.audio.play().catch(() => {});
 }
 ["pointerdown", "pointerup", "click", "keydown"].forEach((type) => document.addEventListener(type, unlockAudio, true));
 

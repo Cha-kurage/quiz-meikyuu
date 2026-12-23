@@ -1,7 +1,8 @@
 // 迷宮の門 (2026-11-27 ユーザー指示「最初と最後は門が開く演出」)。
 // - 最初 (スマホだけ。2026-12-22 ユーザー指示): 門の前に、「ホーム画面に追加」と「画面は横向きで」の案内 (index.html の #home-guide) を出す。
 //   「準備完了！」を押すと案内が消えて、次の門が出る。PC は案内なしで、すぐ門。
-// - 最初: ページを開くと、閉じた門 (上に「Quiz迷宮」の額) が画面をふさいでいる。「門を開ける」を押すと、
+// - 門の前に、ノベル風の導入 (帰り道 → 真っ暗 → 門が現れる。story.js。2026-12-23 ユーザー指示) を見せる。
+// - 最初: ページを開くと (導入の後)、閉じた門 (上に「Quiz迷宮」の額) が画面をふさいでいる。「門を開ける」を押すと、
 //   門がゴゴゴと揺れてから奥へゆっくり開き、光が差して、門が消える。少し間をおいてから "gate:opened" を出す
 //   (tutorial.js がそれを合図に、偽天狗がしゃべり始める)。
 //   ボタンを1回押してもらうので、ブラウザの自動再生の制限もここで外れる (チュートリアルの音が最初から鳴る)。
@@ -72,8 +73,14 @@
     openBtn.hidden = false;
     openBtn.focus({ preventScroll: true });
   }
+  // 導入 (story.js) を見せてから、門と「門を開ける」
+  function enterStory() {
+    gate.hidden = true;
+    openBtn.hidden = true;
+    startStory({ done: showDoor });
+  }
   function intro() {
-    if (!isTouchDevice) { showDoor(); return; }
+    if (!isTouchDevice) { enterStory(); return; }
     gate.hidden = true; // 案内のあいだは、門は出さない
     openBtn.hidden = true;
     guide.classList.toggle("standalone", isStandalone);
@@ -82,7 +89,7 @@
     readyBtn.focus({ preventScroll: true });
   }
   readyBtn.addEventListener("click", () => {
-    showDoor(); // 門は案内の下に先に出しておいて、案内を薄くして消す (門がふわっと現れる)
+    enterStory(); // 導入は案内の下で先に始めておいて、案内を薄くして消す (夜道がふわっと現れる)
     guide.classList.add("leaving");
     later(() => { guide.hidden = true; guide.classList.remove("leaving"); }, FAST_FADE_MS);
   }, { once: true });
